@@ -1,0 +1,2175 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Seminar Proposal Skripsi (Morph Edition) - Deteksi Ketidakseimbangan Rotor (FFT)</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Plus Jakarta Sans, Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <!-- KaTeX untuk Rendering Rumus Matematika -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'Inter', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            lab: {
+              950: '#040914',
+              900: '#091326',
+              800: '#0f1f3d',
+              700: '#172e59',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      --morph-duration: 800ms;
+      --morph-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #040914;
+      color: #f8fafc;
+      font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* Latar Precision Engineering Lab */
+    .lab-blueprint-bg {
+      background-color: #070f1f;
+      background-image:
+        radial-gradient(circle at 80% 20%, rgba(6, 182, 212, 0.12), transparent 45%),
+        radial-gradient(circle at 15% 85%, rgba(245, 158, 11, 0.08), transparent 45%),
+        linear-gradient(to right, rgba(6, 182, 212, 0.045) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(6, 182, 212, 0.045) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+    }
+
+    /* Sistem Slide */
+    .slide-container {
+      position: absolute;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 1.5rem 2rem;
+      z-index: 10;
+    }
+
+    @media (min-width: 768px) {
+      .slide-container {
+        padding: 2rem 2.75rem;
+      }
+    }
+
+    .slide-container.active {
+      display: flex;
+    }
+
+    /* Stagger Masuk Elemen Non-Morph */
+    @keyframes staggerFadeUp {
+      from {
+        opacity: 0;
+        transform: translateY(16px) scale(0.985);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    .stagger-item {
+      opacity: 0;
+    }
+
+    .slide-container.active .stagger-item {
+      animation: staggerFadeUp calc(var(--morph-duration) * 0.78) var(--morph-ease) forwards;
+      animation-delay: calc(var(--stagger-idx, 0) * 65ms + 90ms);
+    }
+
+    /* Lapisan Klon FLIP Morph */
+    #morph-overlay-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 40;
+      overflow: hidden;
+    }
+
+    .morph-ghost {
+      position: fixed;
+      margin: 0 !important;
+      pointer-events: none;
+      will-change: transform, opacity, width, height;
+      transform-origin: top left;
+      z-index: 50;
+    }
+
+    /* Panggung Rotor Persisten (Latar/Hero 3D Isometrik Interaktif) */
+    #persistent-rotor-stage {
+      position: absolute;
+      pointer-events: none;
+      z-index: 5;
+      transition:
+        transform var(--morph-duration) var(--morph-ease),
+        opacity var(--morph-duration) var(--morph-ease),
+        filter var(--morph-duration) var(--morph-ease);
+      will-change: transform, opacity;
+    }
+
+    @keyframes rotorSpinCw {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .rotor-blades-spin {
+      transform-origin: 200px 200px;
+      animation: rotorSpinCw 9s linear infinite;
+    }
+
+    .rotor-blades-fast {
+      transform-origin: 200px 200px;
+      animation: rotorSpinCw 4.2s linear infinite;
+    }
+
+    /* Animasi Aliran Sinyal Diagram Blok */
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -24; }
+    }
+
+    .signal-flow-line {
+      stroke-dasharray: 6 6;
+      animation: dashFlow 0.9s linear infinite;
+    }
+
+    /* Glass Card Styling */
+    .glass-card {
+      background: rgba(15, 31, 61, 0.62);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      box-shadow: 0 12px 32px -8px rgba(2, 6, 23, 0.65);
+    }
+
+    .glass-card-bright {
+      background: rgba(23, 46, 89, 0.68);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(6, 182, 212, 0.3);
+      box-shadow: 0 14px 36px -8px rgba(6, 182, 212, 0.18);
+    }
+
+    /* Custom Scrollbar */
+    .custom-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+    .custom-scroll::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); border-radius: 99px; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(6, 182, 212, 0.45); border-radius: 99px; }
+
+    .katex { font-size: 1.05em !important; color: #f8fafc; }
+  </style>
+</head>
+<body class="flex flex-col justify-between items-center">
+
+  <!-- AREA KANVAS UTAMA PRESENTASI (16:9 STAGE) -->
+  <main id="presentation-stage" class="relative w-full flex-1 flex items-center justify-center p-2 sm:p-4 overflow-hidden">
+    <div id="slide-deck" class="relative w-full h-full max-w-[1460px] max-h-[820px] lab-blueprint-bg rounded-2xl border border-cyan-500/25 shadow-[0_0_60px_rgba(6,182,212,0.12)] overflow-hidden">
+
+      <!-- =====================================================================
+           PANGGUNG VISUAL ROTOR PERSISTEN (BER-MORPH ANTAR-SLIDE)
+           ===================================================================== -->
+      <div id="persistent-rotor-stage" class="w-[400px] h-[400px] top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+        <svg viewBox="0 0 400 400" class="w-full h-full overflow-visible">
+          <defs>
+            <radialGradient id="rotorGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#06b6d4" stop-opacity="0.32" />
+              <stop offset="65%" stop-color="#06b6d4" stop-opacity="0.06" />
+              <stop offset="100%" stop-color="#06b6d4" stop-opacity="0" />
+            </radialGradient>
+            <linearGradient id="statorRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.85" />
+              <stop offset="50%" stop-color="#0284c7" stop-opacity="0.45" />
+              <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.75" />
+            </linearGradient>
+            <linearGradient id="rotorCoreGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#1e293b" />
+              <stop offset="100%" stop-color="#0f172a" />
+            </linearGradient>
+          </defs>
+
+          <!-- Aura Glow -->
+          <circle cx="200" cy="200" r="190" fill="url(#rotorGlow)" />
+
+          <!-- Cincin Koordinat Luar -->
+          <circle cx="200" cy="200" r="172" fill="none" stroke="rgba(6, 182, 212, 0.22)" stroke-width="1.2" stroke-dasharray="4 6" />
+          <circle cx="200" cy="200" r="154" fill="none" stroke="url(#statorRingGrad)" stroke-width="6" />
+
+          <!-- Sirip Pendingin Stator (16 Sirip) -->
+          <g stroke="rgba(56, 189, 248, 0.35)" stroke-width="2">
+            <line x1="200" y1="28" x2="200" y2="42" />
+            <line x1="200" y1="358" x2="200" y2="372" />
+            <line x1="28" y1="200" x2="42" y2="200" />
+            <line x1="358" y1="200" x2="372" y2="200" />
+            <line x1="78" y1="78" x2="88" y2="88" />
+            <line x1="312" y1="312" x2="322" y2="322" />
+            <line x1="322" y1="78" x2="312" y2="88" />
+            <line x1="88" y1="312" x2="78" y2="322" />
+          </g>
+
+          <!-- Air Gap -->
+          <circle cx="200" cy="200" r="134" fill="rgba(4, 9, 20, 0.75)" stroke="rgba(148, 163, 184, 0.2)" stroke-width="1.5" />
+
+          <!-- Kelompok Rotor Berputar -->
+          <g id="persistent-rotor-group" class="rotor-blades-spin">
+            <!-- Inti Laminasi Rotor -->
+            <circle cx="200" cy="200" r="118" fill="url(#rotorCoreGrad)" stroke="#06b6d4" stroke-width="2.5" />
+            <circle cx="200" cy="200" r="95" fill="none" stroke="rgba(6, 182, 212, 0.25)" stroke-width="1.5" stroke-dasharray="10 6" />
+
+            <!-- Batang Konduktor Sangkar Tupai (Squirrel Cage Bars) -->
+            <g fill="#38bdf8">
+              <circle cx="200" cy="96" r="5.5" />
+              <circle cx="252" cy="110" r="5.5" />
+              <circle cx="290" cy="148" r="5.5" />
+              <circle cx="304" cy="200" r="5.5" />
+              <circle cx="290" cy="252" r="5.5" />
+              <circle cx="252" cy="290" r="5.5" />
+              <circle cx="200" cy="304" r="5.5" />
+              <circle cx="148" cy="290" r="5.5" />
+              <circle cx="110" cy="252" r="5.5" />
+              <circle cx="96" cy="200" r="5.5" />
+              <circle cx="110" cy="148" r="5.5" />
+              <circle cx="148" cy="110" r="5.5" />
+            </g>
+
+            <!-- Indikator Massa Tidak Seimbang (Aktif penuh di Slide 2 & Slide 8) -->
+            <g id="rotor-unbalance-indicator" opacity="0.25">
+              <circle cx="268" cy="144" r="15" fill="#f59e0b" stroke="#fef3c7" stroke-width="2.5" />
+              <line x1="200" y1="200" x2="268" y2="144" stroke="#f59e0b" stroke-width="3" />
+              <line x1="280" y1="134" x2="335" y2="88" stroke="#ef4444" stroke-width="3.5" />
+              <polygon points="342,82 325,86 334,98" fill="#ef4444" />
+            </g>
+          </g>
+
+          <!-- Poros Utama (Shaft) & Bearing Tengah -->
+          <circle cx="200" cy="200" r="34" fill="#091326" stroke="#94a3b8" stroke-width="3" />
+          <circle cx="200" cy="200" r="18" fill="#06b6d4" fill-opacity="0.25" stroke="#06b6d4" stroke-width="2.5" />
+          <circle cx="200" cy="200" r="5" fill="#f8fafc" />
+        </svg>
+      </div>
+
+      <!-- OVERLAY KLON FLIP UNTUK TRANSISI MORPH -->
+      <div id="morph-overlay-layer"></div>
+
+      <!-- =====================================================================
+           SLIDE 1: HALAMAN JUDUL & IDENTITAS
+           ===================================================================== -->
+      <section class="slide-container active" data-title="Halaman Judul & Identitas" data-rotor-state="hero">
+        <!-- Top Bar Institusi -->
+        <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-700/60 pb-4 z-10">
+          <div class="flex items-center gap-3.5">
+            <div data-morph-id="brand-badge" class="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-700 flex items-center justify-center shadow-lg shadow-cyan-500/25 border border-cyan-300/40 shrink-0">
+              <i class="fa-solid fa-bolt-lightning text-xl sm:text-2xl text-white"></i>
+            </div>
+            <div>
+              <span data-morph-id="session-pill" class="inline-block px-3 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-300 font-mono text-xs font-semibold tracking-wider uppercase mb-1">
+                Seminar Proposal Skripsi • 2025
+              </span>
+              <h2 class="text-sm sm:text-base font-bold tracking-wide text-slate-100">
+                PROGRAM STUDI TEKNIK ELEKTRO — FTIK
+              </h2>
+              <p class="text-xs text-slate-400">Universitas Hang Tuah Surabaya</p>
+            </div>
+          </div>
+
+          <div data-morph-id="top-tag" class="hidden md:flex items-center gap-2.5 glass-card px-4 py-2 rounded-xl text-xs font-mono text-cyan-300">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+            <span>FFT VIBRATION SPECTRUM LAB</span>
+          </div>
+        </div>
+
+        <!-- Tengah: Judul Proposal di Kiri, Ruang Rotor Hero di Kanan -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 my-auto items-center z-10">
+          <div class="lg:col-span-7 space-y-5">
+            <div data-morph-id="slide-kicker" class="inline-flex items-center gap-2 text-amber-400 font-mono text-xs sm:text-sm font-semibold">
+              <span class="w-8 h-0.5 bg-amber-400"></span>
+              <span>USULAN PENELITIAN TUGAS AKHIR</span>
+            </div>
+
+            <h1 data-morph-id="main-heading" class="text-2xl sm:text-4xl lg:text-[40px] font-extrabold leading-[1.18] tracking-tight text-white">
+              Deteksi Dini Ketidakseimbangan Rotor Motor Induksi Melalui Analisis Spektrum Frekuensi dan Amplitudo Menggunakan <span class="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-emerald-400">Fast Fourier Transform (FFT)</span>
+            </h1>
+
+            <div class="flex flex-wrap gap-2.5 pt-1 stagger-item" style="--stagger-idx: 1;">
+              <span class="px-3 py-1.5 rounded-lg bg-slate-800/90 border border-slate-700 text-xs font-mono text-cyan-300">
+                <i class="fa-solid fa-microchip mr-1.5 text-amber-400"></i>ADXL345 &amp; ESP32
+              </span>
+              <span class="px-3 py-1.5 rounded-lg bg-slate-800/90 border border-slate-700 text-xs font-mono text-emerald-300">
+                <i class="fa-solid fa-wave-square mr-1.5 text-cyan-400"></i>Spektrum 1× RPM
+              </span>
+              <span class="px-3 py-1.5 rounded-lg bg-slate-800/90 border border-slate-700 text-xs font-mono text-amber-300">
+                <i class="fa-solid fa-sliders mr-1.5 text-emerald-400"></i>Variasi Kecepatan VFD
+              </span>
+            </div>
+          </div>
+
+          <div class="hidden lg:flex lg:col-span-5 h-72 items-center justify-center relative">
+            <div class="absolute bottom-0 px-4 py-1.5 rounded-full glass-card text-[11px] font-mono text-cyan-300/90">
+              <i class="fa-solid fa-rotate mr-1.5 text-amber-400"></i>3-Phase Induction Motor Rotor Model
+            </div>
+          </div>
+        </div>
+
+        <!-- Bawah: Kartu Identitas Penulis & Tim Dosen -->
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-4 pt-3 border-t border-slate-700/60 z-10">
+          <div data-morph-id="presenter-card" class="md:col-span-5 glass-card rounded-2xl p-4 flex items-center gap-3.5">
+            <div class="w-11 h-11 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 flex items-center justify-center font-bold text-lg shrink-0">
+              <i class="fa-solid fa-user-graduate"></i>
+            </div>
+            <div>
+              <p class="text-[11px] font-mono uppercase tracking-wider text-slate-400">Penyaji / Mahasiswa</p>
+              <h3 class="text-base sm:text-lg font-bold text-white">Muhammad Nabil Al Dzaki</h3>
+              <p class="text-xs font-mono text-amber-400">NIM: 20240230011</p>
+            </div>
+          </div>
+
+          <div class="md:col-span-7 glass-card rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm">
+            <div>
+              <p class="text-[11px] font-mono uppercase tracking-wider text-cyan-400 mb-1">Dosen Pembimbing</p>
+              <p class="text-slate-100 font-semibold">1. [Dosen Pembimbing I]</p>
+              <p class="text-slate-100 font-semibold">2. [Dosen Pembimbing II]</p>
+            </div>
+            <div class="sm:border-l sm:border-slate-700/70 sm:pl-4">
+              <p class="text-[11px] font-mono uppercase tracking-wider text-emerald-400 mb-1">Dosen Penguji</p>
+              <p class="text-slate-300">1. [Dosen Penguji I]</p>
+              <p class="text-slate-300">2. [Dosen Penguji II]</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =====================================================================
+           SLIDE 2: LATAR BELAKANG MASALAH (DENGAN ILUSTRASI EKSENTRISITAS)
+           ===================================================================== -->
+      <section class="slide-container overflow-y-auto custom-scroll" data-title="Latar Belakang Masalah" data-rotor-state="left-unbalance">
+        <!-- Header -->
+        <div class="flex items-center justify-between border-b border-slate-700/60 pb-3 z-10">
+          <div class="flex items-center gap-3">
+            <span data-morph-id="session-pill" class="px-3 py-1 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-mono text-xs font-bold">
+              BAB I • LATAR BELAKANG
+            </span>
+            <h2 data-morph-id="main-heading" class="text-xl sm:text-3xl font-extrabold text-white">
+              Urgensi Deteksi Dini Ketidakseimbangan Rotor
+            </h2>
+          </div>
+          <span data-morph-id="top-tag" class="hidden sm:inline-block font-mono text-xs text-amber-400">
+            FENOMENA &amp; MASALAH PENELITIAN
+          </span>
+        </div>
+
+        <!-- Konten Utama 2 Kolom: Kiri Ilustrasi Eksentrisitas Rotor (Gambar 2), Kanan 3 Kartu Masalah -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 my-auto py-2 items-center z-10">
+          <!-- Kolom Kiri: Kartu Ilustrasi Rotor Unbalance (Gambar 2 Proposal) -->
+          <div class="lg:col-span-5 glass-card-bright rounded-2xl p-4 sm:p-5 flex flex-col items-center justify-between min-h-[340px] relative">
+            <div class="w-full flex items-center justify-between z-10">
+              <span class="px-2.5 py-1 rounded-md bg-amber-500/20 border border-amber-400/40 text-amber-300 font-mono text-[11px] font-bold">
+                GAMBAR 2 • EKSENTRISITAS MASSA (r &gt; 0)
+              </span>
+              <span class="font-mono text-xs text-red-400 font-bold">F = mₑ · r · ω²</span>
+            </div>
+
+            <!-- Ilustrasi Teknik SVG: Penampang Melintang Eksentrisitas Massa & Gaya Sentrifugal -->
+            <div class="w-full bg-slate-950/90 rounded-xl p-2.5 my-2.5 border border-cyan-500/25 z-10">
+              <svg viewBox="0 0 420 225" class="w-full h-auto">
+                <defs>
+                  <marker id="redForceArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#ef4444" />
+                  </marker>
+                  <marker id="cyanOmegaArrow" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+                  </marker>
+                  <marker id="amberDimArrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24" />
+                  </marker>
+                  <radialGradient id="unbalanceDiskGrad" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#1e293b" />
+                    <stop offset="78%" stop-color="#0f172a" />
+                    <stop offset="100%" stop-color="#1e3a5f" />
+                  </radialGradient>
+                </defs>
+
+                <!-- Housing / Bearing Luar dengan Gelombang Getaran -->
+                <circle cx="170" cy="116" r="96" fill="none" stroke="rgba(148, 163, 184, 0.25)" stroke-width="2" stroke-dasharray="5 4" />
+                <path d="M 256 64 Q 268 58 264 46" fill="none" stroke="#ef4444" stroke-width="2" stroke-linecap="round" />
+                <path d="M 263 72 Q 279 64 274 48" fill="none" stroke="#f59e0b" stroke-width="1.8" stroke-linecap="round" />
+                <text x="278" y="45" fill="#fca5a5" font-size="9.5" font-weight="bold" font-family="JetBrains Mono">Getaran &amp; Keausan</text>
+                <text x="278" y="57" fill="#94a3b8" font-size="9" font-family="Inter">pada Bearing / Housing</text>
+
+                <!-- Sumbu Koordinat X - Y -->
+                <line x1="65" y1="116" x2="275" y2="116" stroke="rgba(148, 163, 184, 0.35)" stroke-width="1" stroke-dasharray="3 3" />
+                <line x1="170" y1="14" x2="170" y2="216" stroke="rgba(148, 163, 184, 0.35)" stroke-width="1" stroke-dasharray="3 3" />
+                <text x="268" y="111" fill="#94a3b8" font-size="9" font-family="JetBrains Mono">+X</text>
+                <text x="175" y="23" fill="#94a3b8" font-size="9" font-family="JetBrains Mono">+Y</text>
+
+                <!-- Piringan Rotor (Penampang Melintang) -->
+                <circle cx="170" cy="116" r="76" fill="url(#unbalanceDiskGrad)" stroke="#06b6d4" stroke-width="2.5" />
+                <circle cx="170" cy="116" r="62" fill="none" stroke="rgba(6, 182, 212, 0.22)" stroke-width="1" stroke-dasharray="6 4" />
+
+                <!-- Busur Arah Kecepatan Sudut Omega (rad/s) -->
+                <path d="M 106 72 A 78 78 0 0 1 182 38" fill="none" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#cyanOmegaArrow)" />
+                <rect x="76" y="42" width="66" height="20" rx="5" fill="rgba(14, 116, 144, 0.35)" stroke="#38bdf8" stroke-width="1" />
+                <text x="109" y="55" text-anchor="middle" fill="#7dd3fc" font-size="10" font-weight="bold" font-family="JetBrains Mono">ω (rad/s)</text>
+
+                <!-- Poros & Sumbu Rotasi Geometris O -->
+                <circle cx="170" cy="116" r="15" fill="#091326" stroke="#94a3b8" stroke-width="2.5" />
+                <circle cx="170" cy="116" r="3.5" fill="#38bdf8" />
+                <text x="148" y="139" fill="#38bdf8" font-size="10" font-weight="bold" font-family="JetBrains Mono">O (Poros)</text>
+
+                <!-- Garis Radial O -> G -> m_e -->
+                <line x1="170" y1="116" x2="215" y2="79" stroke="#fbbf24" stroke-width="2" />
+
+                <!-- Titik Pusat Massa G yang Bergeser sejauh r -->
+                <circle cx="192" cy="98" r="5" fill="#10b981" stroke="#ffffff" stroke-width="1.5" />
+                <line x1="172" y1="110" x2="190" y2="95" stroke="#fbbf24" stroke-width="1.4" marker-start="url(#amberDimArrow)" marker-end="url(#amberDimArrow)" />
+                <text x="173" y="96" fill="#fcd34d" font-size="10.5" font-weight="bold" font-family="JetBrains Mono">r</text>
+                <text x="197" y="111" fill="#34d399" font-size="9.5" font-weight="bold" font-family="JetBrains Mono">G (Pusat Massa)</text>
+
+                <!-- Massa Tidak Seimbang m_e di Tepi Rotor -->
+                <circle cx="217" cy="77" r="10.5" fill="#f59e0b" stroke="#fef3c7" stroke-width="2" />
+                <text x="217" y="80.5" text-anchor="middle" fill="#091326" font-size="9.5" font-weight="extrabold" font-family="JetBrains Mono">mₑ</text>
+
+                <!-- Vektor Gaya Sentrifugal F = m_e * r * omega^2 -->
+                <line x1="226" y1="70" x2="266" y2="37" stroke="#ef4444" stroke-width="3.2" marker-end="url(#redForceArrow)" />
+                <rect x="272" y="14" width="136" height="22" rx="6" fill="rgba(239, 68, 68, 0.2)" stroke="#ef4444" stroke-width="1.3" />
+                <text x="340" y="28.5" text-anchor="middle" fill="#fca5a5" font-size="10.5" font-weight="bold" font-family="JetBrains Mono">F = mₑ · r · ω²</text>
+
+                <!-- Legenda Ringkas di Kanan Bawah SVG -->
+                <rect x="272" y="142" width="138" height="72" rx="8" fill="rgba(9, 19, 38, 0.9)" stroke="#334155" stroke-width="1" />
+                <circle cx="284" cy="156" r="3.5" fill="#38bdf8" />
+                <text x="293" y="159" fill="#cbd5e1" font-size="9" font-family="Inter">O : Sumbu rotasi poros</text>
+                <circle cx="284" cy="173" r="3.5" fill="#10b981" />
+                <text x="293" y="176" fill="#cbd5e1" font-size="9" font-family="Inter">G : Pusat massa bergeser</text>
+                <circle cx="284" cy="190" r="4" fill="#f59e0b" />
+                <text x="293" y="193" fill="#cbd5e1" font-size="9" font-family="Inter">mₑ : Massa tidak seimbang</text>
+                <line x1="280" y1="205" x2="290" y2="205" stroke="#ef4444" stroke-width="2.5" />
+                <text x="293" y="208" fill="#fca5a5" font-size="9" font-family="Inter">F : Gaya sentrifugal (1×fr)</text>
+              </svg>
+            </div>
+
+            <div class="w-full bg-slate-950/80 rounded-xl p-2.5 border border-slate-700/80 text-xs text-slate-300 z-10">
+              <p class="leading-relaxed">
+                <strong class="text-amber-400">Pusat massa $G$ bergeser</strong> sejauh $r$ dari sumbu poros $O$ $\rightarrow$ membangkitkan gaya sentrifugal radial periodik pada frekuensi <strong class="text-cyan-300">$1\times \text{RPM}$</strong>.
+              </p>
+            </div>
+          </div>
+
+          <!-- Kolom Kanan: 3 Kartu Masalah (Ber-morph ke Slide 3) -->
+          <div class="lg:col-span-7 space-y-3.5">
+            <div data-morph-id="problem-card-1" class="glass-card rounded-2xl p-4 sm:p-5 border-l-4 border-cyan-400 stagger-item" style="--stagger-idx: 1;">
+              <div class="flex items-start gap-3.5">
+                <div class="w-10 h-10 rounded-xl bg-cyan-500/20 text-cyan-300 flex items-center justify-center shrink-0 mt-0.5">
+                  <i class="fa-solid fa-industry text-lg"></i>
+                </div>
+                <div>
+                  <h3 class="text-base sm:text-lg font-bold text-white">1. Peran Vital Motor Induksi 3 Fasa</h3>
+                  <p class="text-xs sm:text-sm text-slate-300 mt-1 leading-relaxed">
+                    Tulang punggung sistem penggerak industri &amp; perkapalan (pompa, kompresor, konveyor) karena konstruksi kokoh dan efisiensi operasional tinggi.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div data-morph-id="problem-card-2" class="glass-card rounded-2xl p-4 sm:p-5 border-l-4 border-amber-400 stagger-item" style="--stagger-idx: 2;">
+              <div class="flex items-start gap-3.5">
+                <div class="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
+                  <i class="fa-solid fa-triangle-exclamation text-lg"></i>
+                </div>
+                <div>
+                  <h3 class="text-base sm:text-lg font-bold text-white">2. Fenomena &amp; Dampak <em>Rotor Unbalance</em></h3>
+                  <p class="text-xs sm:text-sm text-slate-300 mt-1 leading-relaxed">
+                    Ketidakmerataan massa menimbulkan getaran abnormal, kebisingan tinggi, serta mempercepat keausan bantalan (<em>bearing</em>) hingga kerusakan mekanis fatal.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div data-morph-id="problem-card-3" class="glass-card rounded-2xl p-4 sm:p-5 border-l-4 border-emerald-400 stagger-item" style="--stagger-idx: 3;">
+              <div class="flex items-start gap-3.5">
+                <div class="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0 mt-0.5">
+                  <i class="fa-solid fa-wave-square text-lg"></i>
+                </div>
+                <div>
+                  <h3 class="text-base sm:text-lg font-bold text-white">3. Urgensi Pemantauan Spektrum FFT</h3>
+                  <p class="text-xs sm:text-sm text-slate-300 mt-1 leading-relaxed">
+                    Diperlukan <em>condition monitoring</em> berbasis sensor akselerometer &amp; <strong>Fast Fourier Transform (FFT)</strong> untuk mendeteksi kenaikan amplitudo sejak tahap awal.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="glass-card rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300 z-10">
+          <span class="font-mono text-cyan-400 font-semibold"><i class="fa-solid fa-book-bookmark mr-1.5"></i>Referensi Kunci:</span>
+          <span>Wisal &amp; Oh (2023) • Calderon-Uribe et al. (2023) • Liu et al. (2024) • Ewert et al. (2024) • Askari et al. (2025)</span>
+        </div>
+      </section>
+
+      <!-- =====================================================================
+           SLIDE 3: RUMUSAN MASALAH & TUJUAN PENELITIAN
+           ===================================================================== -->
+      <section class="slide-container overflow-y-auto custom-scroll" data-title="Rumusan Masalah & Tujuan Penelitian" data-rotor-state="bg-subtle">
+        <!-- Header -->
+        <div class="flex items-center justify-between border-b border-slate-700/60 pb-3 z-10">
+          <div class="flex items-center gap-3">
+            <span data-morph-id="session-pill" class="px-3 py-1 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-mono text-xs font-bold">
+              BAB II &amp; III
+            </span>
+            <h2 data-morph-id="main-heading" class="text-xl sm:text-3xl font-extrabold text-white">
+              Rumusan Masalah &amp; Tujuan Penelitian
+            </h2>
+          </div>
+          <span data-morph-id="top-tag" class="hidden sm:inline-block font-mono text-xs text-emerald-400">
+            ALIGNMENT MASALAH &amp; TARGET LUARAN
+          </span>
+        </div>
+
+        <!-- Matriks Komparatif 2 Baris dengan Konektor -->
+        <div class="my-auto py-3 space-y-5 z-10">
+          <!-- Pasangan 1 -->
+          <div class="grid grid-cols-1 lg:grid-cols-11 gap-4 items-stretch">
+            <div data-morph-id="problem-card-1" class="lg:col-span-5 glass-card rounded-2xl p-5 border-t-4 border-amber-400 flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between mb-2.5">
+                  <span class="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-mono text-xs font-bold">RUMUSAN MASALAH 01</span>
+                  <i class="fa-solid fa-circle-question text-amber-400 text-lg"></i>
+                </div>
+                <p class="text-base sm:text-lg font-bold text-white leading-snug">
+                  Bagaimana mendeteksi ketidakseimbangan rotor terhadap sumbu putarnya?
+                </p>
+              </div>
+              <p class="text-xs text-slate-400 mt-3 pt-2.5 border-t border-slate-700/60 font-mono">
+                Parameter: Akuisisi percepatan getaran radial (g)
+              </p>
+            </div>
+
+            <div class="lg:col-span-1 flex items-center justify-center">
+              <div class="w-10 h-10 rounded-full bg-cyan-500/20 border border-cyan-400/50 text-cyan-300 flex items-center justify-center rotate-90 lg:rotate-0 shadow-lg shadow-cyan-500/20">
+                <i class="fa-solid fa-arrow-right"></i>
+              </div>
+            </div>
+
+            <div data-morph-id="goal-card-1" class="lg:col-span-5 glass-card-bright rounded-2xl p-5 border-t-4 border-cyan-400 flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between mb-2.5">
+                  <span class="px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono text-xs font-bold">TUJUAN PENELITIAN 01</span>
+                  <i class="fa-solid fa-bullseye text-cyan-400 text-lg"></i>
+                </div>
+                <p class="text-base sm:text-lg font-bold text-white leading-snug">
+                  Mendeteksi ketidakseimbangan rotor terhadap sumbu putarnya melalui analisis sinyal getaran berbasis <span class="text-cyan-300">Fast Fourier Transform (FFT)</span>.
+                </p>
+              </div>
+              <p class="text-xs text-cyan-200/80 mt-3 pt-2.5 border-t border-cyan-500/20 font-mono">
+                Luaran: Ekstraksi puncak spektrum fundamental 1× RPM
+              </p>
+            </div>
+          </div>
+
+          <!-- Pasangan 2 -->
+          <div class="grid grid-cols-1 lg:grid-cols-11 gap-4 items-stretch">
+            <div data-morph-id="problem-card-2" class="lg:col-span-5 glass-card rounded-2xl p-5 border-t-4 border-amber-400 flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between mb-2.5">
+                  <span class="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-mono text-xs font-bold">RUMUSAN MASALAH 02</span>
+                  <i class="fa-solid fa-circle-question text-amber-400 text-lg"></i>
+                </div>
+                <p class="text-base sm:text-lg font-bold text-white leading-snug">
+                  Bagaimana perbedaan karakteristik spektrum frekuensi dan amplitudo getaran antara kondisi rotor normal dan tidak seimbang pada variasi kecepatan putar?
+                </p>
+              </div>
+              <p class="text-xs text-slate-400 mt-3 pt-2.5 border-t border-slate-700/60 font-mono">
+                Variabel: 5 tingkat variasi kecepatan putar (RPM)
+              </p>
+            </div>
+
+            <div class="lg:col-span-1 flex items-center justify-center">
+              <div class="w-10 h-10 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 flex items-center justify-center rotate-90 lg:rotate-0 shadow-lg shadow-emerald-500/20">
+                <i class="fa-solid fa-arrow-right"></i>
+              </div>
+            </div>
+
+            <div data-morph-id="goal-card-2" class="lg:col-span-5 glass-card-bright rounded-2xl p-5 border-t-4 border-emerald-400 flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between mb-2.5">
+                  <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono text-xs font-bold">TUJUAN PENELITIAN 02</span>
+                  <i class="fa-solid fa-chart-line text-emerald-400 text-lg"></i>
+                </div>
+                <p class="text-base sm:text-lg font-bold text-white leading-snug">
+                  Menganalisis dan membandingkan spektrum frekuensi serta amplitudo getaran antara <span class="text-cyan-300">rotor normal</span> dan <span class="text-amber-300">rotor tidak seimbang</span> pada variasi RPM.
+                </p>
+              </div>
+              <p class="text-xs text-emerald-200/80 mt-3 pt-2.5 border-t border-emerald-500/20 font-mono">
+                Luaran: Kuantifikasi selisih amplitudo (Δg) Sumbu X &amp; Y
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div data-morph-id="problem-card-3" class="glass-card rounded-xl px-5 py-2.5 text-center text-xs sm:text-sm text-cyan-200 z-10">
+          <i class="fa-solid fa-shield-halved text-emerald-400 mr-2"></i>
+          Hasil penelitian menjadi acuan <strong>pemeliharaan prediktif (<em>predictive maintenance</em>)</strong> motor induksi sebelum terjadi kerusakan mekanis berat.
+        </div>
+      </section>
+
+      <!-- =====================================================================
+           SLIDE 4: BATASAN MASALAH
+           ===================================================================== -->
+      <section class="slide-container overflow-y-auto custom-scroll" data-title="Batasan Masalah & Ruang Lingkup" data-rotor-state="bg-subtle">
+        <!-- Header -->
+        <div class="flex items-center justify-between border-b border-slate-700/60 pb-3 z-10">
+          <div class="flex items-center gap-3">
+            <span data-morph-id="session-pill" class="px-3 py-1 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-mono text-xs font-bold">
+              BAB IV • BATASAN MASALAH
+            </span>
+            <h2 data-morph-id="main-heading" class="text-xl sm:text-3xl font-extrabold text-white">
+              Batasan &amp; Ruang Lingkup Eksperimen
+            </h2>
+          </div>
+          <span data-morph-id="top-tag" class="hidden sm:inline-block font-mono text-xs text-cyan-300">
+            4 PARAMETER KONTROL PENELITIAN
+          </span>
+        </div>
+
+        <!-- 4 Kartu Batasan -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 my-auto py-3 z-10">
+          <div data-morph-id="scope-card-1" class="glass-card rounded-2xl p-5 border border-cyan-500/25 hover:border-cyan-400/60 transition flex flex-col justify-between stagger-item" style="--stagger-idx: 1;">
+            <div>
+              <div class="flex items-center justify-between mb-3">
+                <div class="w-11 h-11 rounded-xl bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 flex items-center justify-center text-lg">
+                  <i class="fa-solid fa-crosshairs"></i>
+                </div>
+                <span class="font-mono text-xs font-bold text-slate-400">BATASAN 01</span>
+              </div>
+              <h3 class="text-lg font-bold text-white mb-1.5">Fokus Gangguan <em>Rotor Unbalance</em></h3>
+              <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                Difokuskan hanya pada deteksi gejala dini <strong>ketidakseimbangan rotor terhadap sumbu putarnya</strong>; tidak membahas cacat <em>bearing</em> maupun gangguan belitan stator.
+              </p>
+            </div>
+            <div class="mt-3 pt-2.5 border-t border-slate-700/60 text-xs font-mono text-cyan-300">
+              <i class="fa-solid fa-check mr-1.5 text-emerald-400"></i>Isolasi gangguan mekanis tunggal
+            </div>
+          </div>
+
+          <div data-morph-id="scope-card-2" class="glass-card rounded-2xl p-5 border border-emerald-500/25 hover:border-emerald-400/60 transition flex flex-col justify-between stagger-item" style="--stagger-idx: 2;">
+            <div>
+              <div class="flex items-center justify-between mb-3">
+                <div class="w-11 h-11 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center text-lg">
+                  <i class="fa-solid fa-wave-square"></i>
+                </div>
+                <span class="font-mono text-xs font-bold text-slate-400">BATASAN 02</span>
+              </div>
+              <h3 class="text-lg font-bold text-white mb-1.5">Metode Murni FFT (Spektral)</h3>
+              <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                Pengolahan sinyal hanya menggunakan <strong>Fast Fourier Transform (FFT)</strong> untuk mengamati spektrum frekuensi dan amplitudo; teknik <em>Wavelet</em> atau <em>Machine Learning</em> tidak digunakan.
+              </p>
+            </div>
+            <div class="mt-3 pt-2.5 border-t border-slate-700/60 text-xs font-mono text-emerald-300">
+              <i class="fa-solid fa-check mr-1.5 text-emerald-400"></i>Deterministik &amp; efisien pada mikrokontroler
+            </div>
+          </div>
+
+          <div data-morph-id="scope-card-3" class="glass-card rounded-2xl p-5 border border-amber-500/25 hover:border-amber-400/60 transition flex flex-col justify-between stagger-item" style="--stagger-idx: 3;">
+            <div>
+              <div class="flex items-center justify-between mb-3">
+                <div class="w-11 h-11 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-300 flex items-center justify-center text-lg">
+                  <i class="fa-solid fa-weight-hanging"></i>
+                </div>
+                <span class="font-mono text-xs font-bold text-slate-400">BATASAN 03</span>
+              </div>
+              <h3 class="text-lg font-bold text-white mb-1.5">Simulasi Massa Uji Terukur</h3>
+              <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                Kondisi tidak seimbang disimulasikan secara terkontrol melalui <strong>penambahan beban massa uji terukur</strong> pada piringan uji yang terkopel langsung dengan poros rotor.
+              </p>
+            </div>
+            <div class="mt-3 pt-2.5 border-t border-slate-700/60 text-xs font-mono text-amber-300">
+              <i class="fa-solid fa-check mr-1.5 text-emerald-400"></i>Tanpa merusak konstruksi inti rotor
+            </div>
+          </div>
+
+          <div data-morph-id="scope-card-4" class="glass-card rounded-2xl p-5 border border-sky-500/25 hover:border-sky-400/60 transition flex flex-col justify-between stagger-item" style="--stagger-idx: 4;">
+            <div>
+              <div class="flex items-center justify-between mb-3">
+                <div class="w-11 h-11 rounded-xl bg-sky-500/20 border border-sky-400/40 text-sky-300 flex items-center justify-center text-lg">
+                  <i class="fa-solid fa-gauge-high"></i>
+                </div>
+                <span class="font-mono text-xs font-bold text-slate-400">BATASAN 04</span>
+              </div>
+              <h3 class="text-lg font-bold text-white mb-1.5">Pengaturan Kecepatan via Inverter / VFD</h3>
+              <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                Pengujian kondisi rotor normal dan tidak seimbang dijalankan pada beberapa variasi kecepatan putar yang dikendalikan oleh <strong>Variable Frequency Drive (VFD)</strong>.
+              </p>
+            </div>
+            <div class="mt-3 pt-2.5 border-t border-slate-700/60 text-xs font-mono text-sky-300">
+              <i class="fa-solid fa-check mr-1.5 text-emerald-400"></i>Validasi pergeseran puncak 1× fr
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =====================================================================
+           SLIDE 5: PENELITIAN TERDAHULU (STATE OF THE ART)
+           ===================================================================== -->
+      <section class="slide-container overflow-y-auto custom-scroll" data-title="Penelitian Terdahulu (State of the Art)" data-rotor-state="bg-subtle">
+        <!-- Header -->
+        <div class="flex items-center justify-between border-b border-slate-700/60 pb-3 z-10">
+          <div class="flex items-center gap-3">
+            <span data-morph-id="session-pill" class="px-3 py-1 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-mono text-xs font-bold">
+              BAB 5.1 • STATE OF THE ART
+            </span>
+            <h2 data-morph-id="main-heading" class="text-xl sm:text-3xl font-extrabold text-white">
+              Kajian Penelitian Terdahulu &amp; Posisi Riset
+            </h2>
+          </div>
+          <span data-morph-id="top-tag" class="hidden sm:inline-block font-mono text-xs text-amber-400">
+            5 REFERENSI KUNCI (2022–2025)
+          </span>
+        </div>
+
+        <!-- Tabel 5 Referensi Kunci -->
+        <div class="my-auto py-2 z-10 overflow-x-auto">
+          <div class="glass-card rounded-2xl overflow-hidden border border-slate-700/80">
+            <table class="w-full text-left border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr class="bg-slate-900/90 text-cyan-300 border-b border-slate-700 font-mono text-xs">
+                  <th class="py-3 px-4">Peneliti (Tahun)</th>
+                  <th class="py-3 px-4">Metode</th>
+                  <th class="py-3 px-4">Temuan &amp; Relevansi dengan Proposal</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/80">
+                <tr class="hover:bg-slate-800/40 stagger-item" style="--stagger-idx: 1;">
+                  <td class="py-2.5 px-4 font-bold text-white whitespace-nowrap">Ewert et al. (2022)</td>
+                  <td class="py-2.5 px-4 font-mono text-xs text-cyan-300">FFT, Bispectrum, Order Analysis</td>
+                  <td class="py-2.5 px-4 text-slate-300">Membandingkan efektivitas analisis spektral untuk mendeteksi ketidakseimbangan rotor akibat variasi massa tambahan.</td>
+                </tr>
+                <tr class="hover:bg-slate-800/40 stagger-item" style="--stagger-idx: 2;">
+                  <td class="py-2.5 px-4 font-bold text-white whitespace-nowrap">Calderon-Uribe et al. (2023)</td>
+                  <td class="py-2.5 px-4 font-mono text-xs text-emerald-300">Vibration Analysis, VTA, SVM</td>
+                  <td class="py-2.5 px-4 text-slate-300">Membuktikan sinyal getaran sangat representatif membedakan kondisi motor induksi normal dan tidak seimbang (akurasi 99,7%).</td>
+                </tr>
+                <tr class="hover:bg-slate-800/40 stagger-item" style="--stagger-idx: 3;">
+                  <td class="py-2.5 px-4 font-bold text-white whitespace-nowrap">Liu et al. (2024)</td>
+                  <td class="py-2.5 px-4 font-mono text-xs text-cyan-300">All-Phase FFT (APFFT)</td>
+                  <td class="py-2.5 px-4 text-slate-300">Menunjukkan ketelitian transformasi Fourier dalam mengekstraksi amplitudo dan frekuensi dominan akibat <em>rotor unbalance</em>.</td>
+                </tr>
+                <tr class="hover:bg-slate-800/40 stagger-item" style="--stagger-idx: 4;">
+                  <td class="py-2.5 px-4 font-bold text-white whitespace-nowrap">Ewert et al. (2024)</td>
+                  <td class="py-2.5 px-4 font-mono text-xs text-amber-300">STFT &amp; Massa Pemberat</td>
+                  <td class="py-2.5 px-4 text-slate-300">Memvalidasi metode pengujian <em>unbalance</em> menggunakan penambahan massa pemberat terukur pada piringan poros motor.</td>
+                </tr>
+                <tr class="hover:bg-slate-800/40 stagger-item" style="--stagger-idx: 5;">
+                  <td class="py-2.5 px-4 font-bold text-white whitespace-nowrap">Askari et al. (2025)</td>
+                  <td class="py-2.5 px-4 font-mono text-xs text-emerald-300">Harmonik Fundamental (1× RPM)</td>
+                  <td class="py-2.5 px-4 text-slate-300">Menegaskan konsistensi indikator harmonik fundamental percepatan transversal sebagai penanda gangguan <em>rotor unbalance</em>.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Posisi Penelitian Ini -->
+        <div data-morph-id="novelty-banner" class="glass-card-bright rounded-2xl p-4 border-l-4 border-amber-400 flex items-center gap-4 z-10">
+          <div class="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-300 flex items-center justify-center shrink-0 text-lg">
+            <i class="fa-solid fa-compass-drafting"></i>
+          </div>
+          <div>
+            <h4 class="text-xs sm:text-sm font-bold uppercase tracking-wider text-amber-300">Posisi &amp; Kontribusi Penelitian Ini</h4>
+            <p class="text-xs sm:text-sm text-slate-200 mt-0.5">
+              Mengkomparasikan secara langsung profil spektrum frekuensi ($1\times f_r$) dan selisih amplitudo radial (Sumbu X &amp; Y) antara <strong>rotor normal vs tidak seimbang</strong> pada variasi kecepatan VFD dengan sistem akuisisi ringkas berbasis <strong>ADXL345 &amp; ESP32</strong>.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- =====================================================================
+           SLIDE 6: LANDASAN TEORI & FISIKA GETARAN
+           ===================================================================== -->
+      <section class="slide-container overflow-y-auto custom-scroll" data-title="Landasan Teori & Fisika Getaran" data-rotor-state="bg-subtle">
+        <!-- Header -->
+        <div class="flex items-center justify-between border-b border-slate-700/60 pb-3 z-10">
+          <div class="flex items-center gap-3">
+            <span data-morph-id="session-pill" class="px-3 py-1 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-mono text-xs font-bold">
+              BAB 5.2 – 5.4 • LANDASAN TEORI
+            </span>
+            <h2 data-morph-id="main-heading" class="text-xl sm:text-3xl font-extrabold text-white">
+              Fisika Getaran Rotor &amp; Formulasi FFT
+            </h2>
+          </div>
+          <span data-morph-id="top-tag" class="hidden sm:inline-block font-mono text-xs text-cyan-300">
+            PERSAMAAN FUNDAMENTAL
+          </span>
+        </div>
+
+        <!-- Grid 2 Kolom: 3 Kartu Rumus dengan Badge Morph + Kurva Perbandingan Spektrum -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 my-auto py-2 items-stretch z-10">
+          
+          <!-- Kolom Kiri: 3 Kartu Rumus -->
+          <div class="lg:col-span-6 flex flex-col justify-between gap-3">
+            <!-- Rumus 1 -->
+            <div class="glass-card rounded-2xl p-4 border border-slate-700/80 stagger-item" style="--stagger-idx: 1;">
+              <div class="flex items-center justify-between mb-1.5">
+                <span data-morph-id="theory-badge-1" class="px-2.5 py-0.5 rounded-md bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-mono text-xs font-bold">
+                  01 • KECEPATAN SINKRON MOTOR
+                </span>
+                <span class="font-mono text-xs text-slate-400">Pers. (2.1)</span>
+              </div>
+              <div class="bg-slate-950/70 rounded-xl py-2 px-3 text-center my-1.5 border border-slate-800">
+                $$n_s = \frac{120 \times f}{P}$$
+              </div>
+              <p class="text-xs text-slate-300">
+                $n_s$: kecepatan sinkron (RPM), $f$: frekuensi sumber VFD (Hz), $P$: jumlah kutub stator. Kecepatan aktual rotor $n_r = n_s(1-s)$.
+              </p>
+            </div>
+
+            <!-- Rumus 2 -->
+            <div class="glass-card rounded-2xl p-4 border border-slate-700/80 stagger-item" style="--stagger-idx: 2;">
+              <div class="flex items-center justify-between mb-1.5">
+                <span data-morph-id="theory-badge-2" class="px-2.5 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/40 text-amber-300 font-mono text-xs font-bold">
+                  02 • GAYA SENTRIFUGAL &amp; FREKUENSI 1× RPM
+                </span>
+                <span class="font-mono text-xs text-slate-400">Pers. (2.2–2.4)</span>
+              </div>
+              <div class="bg-slate-950/70 rounded-xl py-2 px-3 text-center my-1.5 border border-amber-500/25">
+                $$F = m_e \cdot r \cdot \omega^2 \quad \Big| \quad f_r = \frac{n}{60}$$
+              </div>
+              <p class="text-xs text-slate-300">
+                Massa tidak seimbang $m_e$ pada radius $r$ memicu lonjakan amplitudo dominan tepat pada frekuensi putaran dasar poros ($1\times f_r$).
+              </p>
+            </div>
+
+            <!-- Rumus 3 -->
+            <div class="glass-card rounded-2xl p-4 border border-slate-700/80 stagger-item" style="--stagger-idx: 3;">
+              <div class="flex items-center justify-between mb-1.5">
+                <span data-morph-id="theory-badge-3" class="px-2.5 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 font-mono text-xs font-bold">
+                  03 • TRANSFORMASI DISKRIT FFT
+                </span>
+                <span class="font-mono text-xs text-slate-400">Pers. (2.5)</span>
+              </div>
+              <div class="bg-slate-950/70 rounded-xl py-2 px-3 text-center my-1.5 border border-slate-800">
+                $$X[k] = \sum_{n=0}^{N-1} x[n] \cdot e^{-j(2\pi/N)kn}, \quad k=0,1,\dots,N-1$$
+              </div>
+              <p class="text-xs text-slate-300">
+                Mengonversi sinyal akselerometer domain waktu $x[n]$ menjadi komponen spektrum frekuensi $X[k]$.
+              </p>
+            </div>
+          </div>
+
+          <!-- Kolom Kanan: Kurva Perbandingan Konseptual Spektrum Normal vs Unbalance -->
+          <div class="lg:col-span-6 glass-card-bright rounded-2xl p-5 flex flex-col justify-between stagger-item" style="--stagger-idx: 4;">
+            <div>
+              <span class="px-2.5 py-1 rounded-md bg-cyan-500/20 text-cyan-300 font-mono text-xs font-bold">
+                KARAKTERISTIK SPEKTRUM FREKUENSI
+              </span>
+              <h3 class="text-lg font-bold text-white mt-2">
+                Pola Tanda Tangan Getaran <em>Rotor Unbalance</em>
+              </h3>
+              <p class="text-xs sm:text-sm text-slate-300 mt-1">
+                Berbeda dari cacat <em>bearing</em> (frekuensi tinggi non-harmonik) atau <em>misalignment</em> (dominan $2\times \text{RPM}$), ketidakseimbangan rotor ditandai lonjakan tajam pada <strong>$1\times \text{RPM}$</strong>.
+              </p>
+            </div>
+
+            <!-- Grafik SVG Kurva Perbandingan -->
+            <div class="bg-slate-950/90 rounded-xl p-4 border border-slate-800 my-3">
+              <svg viewBox="0 0 460 195" class="w-full h-auto">
+                <!-- Grid -->
+                <line x1="40" y1="160" x2="435" y2="160" stroke="#475569" stroke-width="1.5" />
+                <line x1="40" y1="20" x2="40" y2="160" stroke="#475569" stroke-width="1.5" />
+                <line x1="40" y1="90" x2="435" y2="90" stroke="#1e293b" stroke-width="1" stroke-dasharray="4 4" />
+
+                <!-- Label Sumbu -->
+                <text x="10" y="30" fill="#94a3b8" font-size="10" font-family="JetBrains Mono">Amp(g)</text>
+                <text x="125" y="178" fill="#38bdf8" font-size="11" font-weight="bold" font-family="JetBrains Mono" text-anchor="middle">1× RPM (fr)</text>
+                <text x="235" y="178" fill="#94a3b8" font-size="10" font-family="JetBrains Mono" text-anchor="middle">2× RPM</text>
+                <text x="345" y="178" fill="#94a3b8" font-size="10" font-family="JetBrains Mono" text-anchor="middle">3× RPM</text>
+
+                <!-- Kurva Rotor Normal (Cyan) -->
+                <path d="M 40 154 Q 95 154 112 152 Q 125 124 138 152 Q 185 155 225 154 Q 235 144 245 154 Q 300 155 345 153 L 430 155"
+                      fill="rgba(6, 182, 212, 0.18)" stroke="#06b6d4" stroke-width="2.5" />
+
+                <!-- Kurva Rotor Unbalance (Amber) -->
+                <path d="M 40 152 Q 95 150 110 142 Q 125 28 140 142 Q 185 152 223 150 Q 235 126 247 150 Q 300 153 345 148 L 430 153"
+                      fill="rgba(245, 158, 11, 0.22)" stroke="#f59e0b" stroke-width="3" />
+
+                <!-- Anotasi Selisih Amplitudo Delta A -->
+                <line x1="125" y1="32" x2="125" y2="126" stroke="#10b981" stroke-width="2" stroke-dasharray="3 2" />
+                <circle cx="125" cy="32" r="4.5" fill="#f59e0b" stroke="#fff" stroke-width="1.5" />
+                <circle cx="125" cy="126" r="4" fill="#06b6d4" stroke="#fff" stroke-width="1.5" />
+                <rect x="142" y="45" width="168" height="38" rx="8" fill="rgba(16, 185, 129, 0.16)" stroke="#10b981" stroke-width="1.2" />
+                <text x="152" y="61" fill="#34d399" font-size="10.5" font-weight="bold" font-family="JetBrains Mono">Δ Amplitudo (1× RPM)</text>
+                <text x="152" y="75" fill="#e2e8f0" font-size="9.5" font-family="Inter">Meningkat kuadratik ~ ω²</text>
+              </svg>
+            </div>
+
+            <div class="flex items-center justify-between text-xs font-mono">
+              <span class="flex items-center gap-2 text-cyan-300"><span class="w-3 h-3 rounded-sm bg-cyan-400"></span>Rotor Normal</span>
+              <span class="flex items-center gap-2 text-amber-300"><span class="w-3 h-3 rounded-sm bg-amber-400"></span>Rotor Tidak Seimbang</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =====================================================================
+           SLIDE 7: DIAGRAM BLOK SISTEM & SPESIFIKASI ADXL345
+           ===================================================================== -->
+      <section class="slide-container overflow-y-auto custom-scroll" data-title="Diagram Blok Sistem & Spesifikasi ADXL345" data-rotor-state="bg-subtle">
+        <!-- Header -->
+        <div class="flex items-center justify-between border-b border-slate-700/60 pb-3 z-10">
+          <div class="flex items-center gap-3">
+            <span data-morph-id="session-pill" class="px-3 py-1 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-mono text-xs font-bold">
+              BAB 6.1 • ARSITEKTUR SISTEM
+            </span>
+            <h2 data-morph-id="main-heading" class="text-xl sm:text-3xl font-extrabold text-white">
+              Diagram Blok Sistem &amp; Spesifikasi Sensor ADXL345
+            </h2>
+          </div>
+          <span data-morph-id="top-tag" class="hidden sm:inline-block font-mono text-xs text-emerald-400">
+            REAL-TIME SIGNAL ACQUISITION
+          </span>
+        </div>
+
+        <!-- Diagram Blok Interaktif dengan Aliran Sinyal -->
+        <div class="glass-card-bright rounded-2xl p-4 sm:p-5 my-auto z-10">
+          <div class="flex items-center justify-between mb-2">
+            <span class="font-mono text-xs font-bold text-cyan-300">
+              <i class="fa-solid fa-diagram-project mr-1.5"></i>Gambar 3. Diagram Blok Aliran Sinyal Sistem Pemantauan
+            </span>
+            <span class="text-xs text-slate-400 hidden sm:inline">Akuisisi Sumbu Radial X &amp; Y Dekat Bantalan</span>
+          </div>
+
+          <div class="w-full overflow-x-auto">
+            <svg viewBox="0 0 960 225" class="w-full min-w-[700px] h-auto">
+              <defs>
+                <marker id="cyanArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#06b6d4" />
+                </marker>
+                <marker id="amberArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" />
+                </marker>
+              </defs>
+
+              <!-- BARIS ATAS -->
+              <!-- 1. Inverter / VFD -->
+              <rect x="18" y="18" width="190" height="72" rx="12" fill="#091326" stroke="#38bdf8" stroke-width="2" />
+              <text x="113" y="48" text-anchor="middle" font-size="14" font-weight="bold" fill="#ffffff" font-family="Plus Jakarta Sans">Inverter / VFD</text>
+              <text x="113" y="68" text-anchor="middle" font-size="11.5" fill="#94a3b8" font-family="Inter">(Variasi Kecepatan Putar)</text>
+
+              <line x1="208" y1="54" x2="256" y2="54" stroke="#06b6d4" stroke-width="2.5" class="signal-flow-line" marker-end="url(#cyanArrow)" />
+
+              <!-- 2. Motor Induksi 3 Fasa -->
+              <rect x="262" y="18" width="200" height="72" rx="12" fill="#0f1f3d" stroke="#06b6d4" stroke-width="2.5" />
+              <text x="362" y="48" text-anchor="middle" font-size="14" font-weight="bold" fill="#38bdf8" font-family="Plus Jakarta Sans">Motor Induksi 3 Fasa</text>
+              <text x="362" y="68" text-anchor="middle" font-size="11.5" fill="#cbd5e1" font-family="Inter">(Rotor Normal / Massa Uji)</text>
+
+              <line x1="462" y1="54" x2="510" y2="54" stroke="#06b6d4" stroke-width="2.5" class="signal-flow-line" marker-end="url(#cyanArrow)" />
+
+              <!-- 3. Sensor Getaran ADXL345 -->
+              <rect x="516" y="18" width="195" height="72" rx="12" fill="rgba(245, 158, 11, 0.14)" stroke="#f59e0b" stroke-width="2.5" />
+              <text x="613" y="48" text-anchor="middle" font-size="14" font-weight="bold" fill="#fbbf24" font-family="Plus Jakarta Sans">Sensor Getaran</text>
+              <text x="613" y="68" text-anchor="middle" font-size="11.5" font-weight="600" fill="#fde68a" font-family="JetBrains Mono">(ADXL345 • Sumbu X, Y)</text>
+
+              <line x1="711" y1="54" x2="758" y2="54" stroke="#f59e0b" stroke-width="2.5" class="signal-flow-line" marker-end="url(#amberArrow)" />
+
+              <!-- 4. Akuisisi Data ESP32 -->
+              <rect x="764" y="18" width="178" height="72" rx="12" fill="#091326" stroke="#10b981" stroke-width="2.5" />
+              <text x="853" y="48" text-anchor="middle" font-size="14" font-weight="bold" fill="#34d399" font-family="Plus Jakarta Sans">Akuisisi Data</text>
+              <text x="853" y="68" text-anchor="middle" font-size="11.5" font-weight="600" fill="#a7f3d0" font-family="JetBrains Mono">(Mikrokontroler ESP32)</text>
+
+              <!-- Jalur Aliran Turun dari ESP32 ke Pengolahan FFT -->
+              <path d="M 853 90 L 853 114 L 613 114 L 613 132" fill="none" stroke="#f59e0b" stroke-width="2.5" class="signal-flow-line" marker-end="url(#amberArrow)" />
+
+              <!-- BARIS BAWAH -->
+              <!-- 5. Pengolahan Sinyal (FFT) -->
+              <rect x="516" y="138" width="195" height="72" rx="12" fill="#0f1f3d" stroke="#06b6d4" stroke-width="2.5" />
+              <text x="613" y="168" text-anchor="middle" font-size="14" font-weight="bold" fill="#ffffff" font-family="Plus Jakarta Sans">Pengolahan Sinyal</text>
+              <text x="613" y="188" text-anchor="middle" font-size="11.5" font-weight="600" fill="#38bdf8" font-family="JetBrains Mono">(Metode FFT)</text>
+
+              <line x1="516" y1="174" x2="468" y2="174" stroke="#06b6d4" stroke-width="2.5" class="signal-flow-line" marker-end="url(#cyanArrow)" />
+
+              <!-- 6. Analisa Spektrum -->
+              <rect x="262" y="138" width="200" height="72" rx="12" fill="#091326" stroke="#38bdf8" stroke-width="2" />
+              <text x="362" y="168" text-anchor="middle" font-size="14" font-weight="bold" fill="#ffffff" font-family="Plus Jakarta Sans">Analisa Spektrum</text>
+              <text x="362" y="188" text-anchor="middle" font-size="11.5" fill="#94a3b8" font-family="Inter">(Frekuensi 1×fr &amp; Amplitudo)</text>
+
+              <line x1="262" y1="174" x2="214" y2="174" stroke="#06b6d4" stroke-width="2.5" class="signal-flow-line" marker-end="url(#cyanArrow)" />
+
+              <!-- 7. Tampilan Status Rotor -->
+              <rect x="18" y="138" width="190" height="72" rx="12" fill="rgba(16, 185, 129, 0.16)" stroke="#10b981" stroke-width="2.5" />
+              <text x="113" y="168" text-anchor="middle" font-size="14" font-weight="bold" fill="#34d399" font-family="Plus Jakarta Sans">Tampilan Status</text>
+              <text x="113" y="188" text-anchor="middle" font-size="11.5" font-weight="600" fill="#ecfdf5" font-family="Inter">(Normal vs Unbalance)</text>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Baris Bawah: Spesifikasi ADXL345 (Tabel 2) + Posisi Pemasangan -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 z-10">
+          <div class="lg:col-span-7 glass-card rounded-2xl p-4 stagger-item" style="--stagger-idx: 1;">
+            <h3 class="text-xs sm:text-sm font-bold text-amber-300 font-mono mb-2.5">
+              <i class="fa-solid fa-microchip mr-1.5"></i>Tabel 2. Spesifikasi Sensor Accelerometer ADXL345
+            </h3>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
+              <div class="bg-slate-950/75 rounded-xl p-2.5 border border-slate-800">
+                <span class="block text-[11px] text-slate-400">Range Percepatan</span>
+                <span class="font-mono text-sm sm:text-base font-extrabold text-cyan-300">±16 g</span>
+              </div>
+              <div class="bg-slate-950/75 rounded-xl p-2.5 border border-slate-800">
+                <span class="block text-[11px] text-slate-400">Resolusi ADC</span>
+                <span class="font-mono text-sm sm:text-base font-extrabold text-emerald-300">13-bit</span>
+              </div>
+              <div class="bg-slate-950/75 rounded-xl p-2.5 border border-slate-800">
+                <span class="block text-[11px] text-slate-400">Interface</span>
+                <span class="font-mono text-sm sm:text-base font-extrabold text-white">I2C / SPI</span>
+              </div>
+              <div class="bg-slate-950/75 rounded-xl p-2.5 border border-slate-800">
+                <span class="block text-[11px] text-slate-400">Bandwidth</span>
+                <span class="font-mono text-sm sm:text-base font-extrabold text-amber-300">1600 Hz</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-5 glass-card rounded-2xl p-4 border-l-4 border-cyan-400 flex flex-col justify-center stagger-item" style="--stagger-idx: 2;">
+            <h4 class="text-xs font-mono font-bold uppercase text-cyan-300 mb-1">
+              <i class="fa-solid fa-location-crosshairs mr-1.5"></i>Titik Pemasangan Sensor
+            </h4>
+            <p class="text-xs sm:text-sm text-slate-200 leading-relaxed">
+              Dipasang kaku pada <strong><em>housing</em> motor di dekat area bantalan (<em>bearing</em>)</strong> untuk menangkap percepatan getaran radial (Sumbu X &amp; Y) yang merepresentasikan dinamika rotor.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- =====================================================================
+           SLIDE 8: METODE & DIAGRAM ALIR PENELITIAN
+           ===================================================================== -->
+      <section class="slide-container overflow-y-auto custom-scroll" data-title="Metode & Diagram Alir Penelitian" data-rotor-state="left-sim">
+        <!-- Header -->
+        <div class="flex items-center justify-between border-b border-slate-700/60 pb-3 z-10">
+          <div class="flex items-center gap-3">
+            <span data-morph-id="session-pill" class="px-3 py-1 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-mono text-xs font-bold">
+              BAB 6.2 – 6.3 • METODOLOGI
+            </span>
+            <h2 data-morph-id="main-heading" class="text-xl sm:text-3xl font-extrabold text-white">
+              Metode Simulasi &amp; Diagram Alir Penelitian
+            </h2>
+          </div>
+          <span data-morph-id="top-tag" class="hidden sm:inline-block font-mono text-xs text-amber-400">
+            EKSPERIMEN KUANTITATIF TERKONTROL
+          </span>
+        </div>
+
+        <!-- Konten 2 Kolom -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 my-auto py-2 items-center z-10">
+          <!-- Kolom Kiri: Simulasi Ketidakseimbangan Rotor (Konstruksi Piringan Uji Terkopel Poros Rotor) -->
+          <div class="lg:col-span-5 glass-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-h-[385px] relative">
+            <div class="flex items-center justify-between gap-2 z-10">
+              <div>
+                <span class="px-2.5 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/40 text-amber-300 font-mono text-xs font-bold">
+                  BAB 6.3 • SIMULASI MASSA UJI
+                </span>
+                <h3 class="text-base sm:text-lg font-bold text-white mt-1.5">
+                  Konstruksi Piringan Uji Terkopel Poros Rotor
+                </h3>
+              </div>
+            </div>
+
+            <!-- Ilustrasi Teknik SVG: Tampak Samping & Tampak Depan Piringan Uji Terkopel Poros -->
+            <div class="w-full bg-slate-950/90 rounded-xl p-2.5 my-2 border border-amber-500/25 z-10">
+              <svg viewBox="0 0 460 230" class="w-full h-auto">
+                <defs>
+                  <linearGradient id="motorBodyGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#1e3a5f" />
+                    <stop offset="50%" stop-color="#0f1f3d" />
+                    <stop offset="100%" stop-color="#091326" />
+                  </linearGradient>
+                  <linearGradient id="shaftMetalGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#e2e8f0" />
+                    <stop offset="50%" stop-color="#94a3b8" />
+                    <stop offset="100%" stop-color="#475569" />
+                  </linearGradient>
+                  <marker id="cyanPinArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+                  </marker>
+                  <marker id="amberMassArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24" />
+                  </marker>
+                </defs>
+
+                <!-- Label Bagian Atas -->
+                <text x="145" y="15" text-anchor="middle" fill="#7dd3fc" font-size="9.5" font-weight="bold" font-family="JetBrains Mono">TAMPAK SAMPING (SETUP MEKANIS)</text>
+                <line x1="292" y1="8" x2="292" y2="220" stroke="rgba(148, 163, 184, 0.25)" stroke-width="1" stroke-dasharray="4 4" />
+                <text x="376" y="15" text-anchor="middle" fill="#fcd34d" font-size="9.5" font-weight="bold" font-family="JetBrains Mono">TAMPAK DEPAN PIRINGAN</text>
+
+                <!-- ================= BAGIAN KIRI: TAMPAK SAMPING ================= -->
+                <!-- Baseplate / Dudukan Kokoh -->
+                <rect x="14" y="182" width="266" height="12" rx="3" fill="#1e293b" stroke="#475569" stroke-width="1.5" />
+                <text x="147" y="206" text-anchor="middle" fill="#94a3b8" font-size="8.5" font-family="JetBrains Mono">Baseplate / Dudukan Kaku Pengujian</text>
+
+                <!-- Kaki Motor Induksi -->
+                <polygon points="32,162 46,162 52,182 26,182" fill="#334155" stroke="#64748b" stroke-width="1" />
+                <polygon points="108,162 122,162 128,182 102,182" fill="#334155" stroke="#64748b" stroke-width="1" />
+
+                <!-- Housing Motor Induksi 3 Fasa -->
+                <rect x="22" y="76" width="110" height="86" rx="10" fill="url(#motorBodyGrad)" stroke="#38bdf8" stroke-width="2" />
+                <!-- Sirip Pendingin Motor -->
+                <g stroke="#38bdf8" stroke-width="1.3" opacity="0.55">
+                  <line x1="36" y1="90" x2="118" y2="90" />
+                  <line x1="36" y1="102" x2="118" y2="102" />
+                  <line x1="36" y1="114" x2="118" y2="114" />
+                  <line x1="36" y1="126" x2="118" y2="126" />
+                  <line x1="36" y1="138" x2="118" y2="138" />
+                  <line x1="36" y1="150" x2="118" y2="150" />
+                </g>
+                <rect x="34" y="106" width="86" height="26" rx="5" fill="rgba(4, 9, 20, 0.82)" stroke="#06b6d4" stroke-width="1" />
+                <text x="77" y="118" text-anchor="middle" fill="#ffffff" font-size="9" font-weight="bold" font-family="Plus Jakarta Sans">Motor Induksi</text>
+                <text x="77" y="128" text-anchor="middle" fill="#38bdf8" font-size="8.5" font-family="JetBrains Mono">3 Fasa (VFD)</text>
+
+                <!-- Bearing Housing Depan + Sensor ADXL345 -->
+                <rect x="132" y="96" width="22" height="46" rx="4" fill="#1e293b" stroke="#94a3b8" stroke-width="1.5" />
+                <!-- Sensor ADXL345 terpasang di atas housing dekat bearing -->
+                <rect x="133" y="80" width="20" height="14" rx="2.5" fill="#10b981" stroke="#ecfdf5" stroke-width="1.2" />
+                <path d="M 143 80 L 143 54 L 116 54" fill="none" stroke="#34d399" stroke-width="1.3" />
+                <rect x="24" y="34" width="114" height="28" rx="5" fill="rgba(16, 185, 129, 0.16)" stroke="#10b981" stroke-width="1.2" />
+                <text x="81" y="46" text-anchor="middle" fill="#34d399" font-size="8.8" font-weight="bold" font-family="JetBrains Mono">Sensor ADXL345</text>
+                <text x="81" y="57" text-anchor="middle" fill="#cbd5e1" font-size="8" font-family="Inter">Housing dekat Bearing</text>
+
+                <!-- Poros Rotor (Shaft) + Garis Sumbu -->
+                <rect x="154" y="112" width="110" height="14" fill="url(#shaftMetalGrad)" stroke="#475569" stroke-width="1" />
+                <line x1="16" y1="119" x2="278" y2="119" stroke="#ef4444" stroke-width="1" stroke-dasharray="6 3" />
+
+                <!-- Kopling Poros (Shaft Coupling) -->
+                <rect x="174" y="102" width="28" height="34" rx="4" fill="#334155" stroke="#38bdf8" stroke-width="1.6" />
+                <line x1="188" y1="102" x2="188" y2="136" stroke="#94a3b8" stroke-width="1.5" />
+                <path d="M 188 100 L 188 78" fill="none" stroke="#38bdf8" stroke-width="1.2" />
+                <text x="188" y="73" text-anchor="middle" fill="#7dd3fc" font-size="8.5" font-weight="bold" font-family="Inter">Kopling Poros</text>
+
+                <!-- Pillow Block Bearing Penyangga -->
+                <rect x="216" y="106" width="16" height="26" rx="3" fill="#1e293b" stroke="#94a3b8" stroke-width="1.3" />
+                <polygon points="212,132 236,132 240,182 208,182" fill="#334155" stroke="#64748b" stroke-width="1" />
+                <text x="224" y="160" text-anchor="middle" fill="#cbd5e1" font-size="7.8" font-family="Inter">Bearing</text>
+
+                <!-- Piringan Uji Aluminium/Baja (Tampak Samping) -->
+                <rect x="250" y="64" width="12" height="110" rx="3" fill="#475569" stroke="#06b6d4" stroke-width="1.8" />
+                <!-- Baut Pemberat Uji Terukur (m_e) pada sisi atas piringan -->
+                <rect x="244" y="72" width="24" height="11" rx="2" fill="#f59e0b" stroke="#fef3c7" stroke-width="1.3" />
+                <rect x="264" y="69" width="6" height="17" rx="1.5" fill="#fbbf24" stroke="#78350f" stroke-width="1" />
+                <path d="M 256 64 L 256 44 L 210 44" fill="none" stroke="#fbbf24" stroke-width="1.3" />
+                <rect x="150" y="28" width="118" height="24" rx="5" fill="rgba(245, 158, 11, 0.18)" stroke="#f59e0b" stroke-width="1.2" />
+                <text x="209" y="39" text-anchor="middle" fill="#fcd34d" font-size="8.5" font-weight="bold" font-family="JetBrains Mono">Piringan &amp; Baut Uji</text>
+                <text x="209" y="49" text-anchor="middle" fill="#fde68a" font-size="8" font-family="Inter">Massa Terukur (mₑ)</text>
+
+                <!-- ================= BAGIAN KANAN: TAMPAK DEPAN PIRINGAN UJI ================= -->
+                <!-- Piringan Uji -->
+                <circle cx="376" cy="116" r="64" fill="#1e293b" stroke="#06b6d4" stroke-width="2.2" />
+                <!-- Lingkaran Pitch Lubang Kalibrasi (Radius r) -->
+                <circle cx="376" cy="116" r="44" fill="none" stroke="rgba(251, 191, 36, 0.45)" stroke-width="1.2" stroke-dasharray="4 3" />
+
+                <!-- 8 Lubang Kalibrasi pada Radius r -->
+                <g fill="#091326" stroke="#64748b" stroke-width="1.3">
+                  <circle cx="376" cy="72" r="4.5" />
+                  <circle cx="420" cy="116" r="4.5" />
+                  <circle cx="407" cy="147" r="4.5" />
+                  <circle cx="376" cy="160" r="4.5" />
+                  <circle cx="345" cy="147" r="4.5" />
+                  <circle cx="332" cy="116" r="4.5" />
+                  <circle cx="345" cy="85" r="4.5" />
+                </g>
+
+                <!-- Baut Pemberat Uji Terpasang di Lubang 45 Derajat (m_e) -->
+                <circle cx="407" cy="85" r="8.5" fill="#f59e0b" stroke="#fef3c7" stroke-width="2" />
+                <circle cx="407" cy="85" r="3" fill="#78350f" />
+
+                <!-- Garis Radius r dari Pusat Poros ke Pemberat m_e -->
+                <line x1="376" y1="116" x2="407" y2="85" stroke="#fbbf24" stroke-width="2" />
+                <text x="383" y="96" fill="#fcd34d" font-size="10.5" font-weight="bold" font-family="JetBrains Mono">r</text>
+
+                <!-- Poros Tengah Tampak Depan -->
+                <circle cx="376" cy="116" r="14" fill="#334155" stroke="#cbd5e1" stroke-width="2" />
+                <circle cx="376" cy="116" r="4" fill="#38bdf8" />
+
+                <!-- Anotasi Tampak Depan -->
+                <text x="419" y="75" fill="#fbbf24" font-size="9.5" font-weight="bold" font-family="JetBrains Mono">mₑ</text>
+                <text x="376" y="196" text-anchor="middle" fill="#cbd5e1" font-size="8.5" font-family="Inter">8 Lubang Kalibrasi (Radius r Tetap)</text>
+                <text x="376" y="208" text-anchor="middle" fill="#34d399" font-size="8.2" font-family="JetBrains Mono">Eksentrisitas Terkontrol</text>
+              </svg>
+            </div>
+
+            <div class="bg-slate-950/80 rounded-xl p-2.5 border border-slate-700/80 text-xs text-slate-300 space-y-1 z-10">
+              <p class="flex items-start gap-2">
+                <i class="fa-solid fa-bolt text-amber-400 mt-0.5"></i>
+                <span>Memasang baut/pemberat kalibrasi terukur ($m_e$) pada radius tetap ($r$) di piringan uji terkopel poros.</span>
+              </p>
+              <p class="flex items-start gap-2">
+                <i class="fa-solid fa-repeat text-cyan-400 mt-0.5"></i>
+                <span>Eksentrisitas konsisten &amp; aman tanpa memodifikasi struktur inti rotor motor induksi.</span>
+              </p>
+            </div>
+          </div>
+
+          <!-- Kolom Kanan: Flowchart Lengkap (Gambar 4) -->
+          <div class="lg:col-span-7 glass-card-bright rounded-2xl p-4 flex flex-col items-center stagger-item" style="--stagger-idx: 1;">
+            <span class="font-mono text-xs font-bold text-cyan-300 mb-1.5">
+              Gambar 4. Diagram Alir / Flowchart Pelaksanaan Penelitian
+            </span>
+
+            <svg viewBox="0 0 540 415" class="w-full max-w-[520px] h-auto">
+              <defs>
+                <marker id="flowCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+                </marker>
+                <marker id="flowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171" />
+                </marker>
+              </defs>
+
+              <!-- Mulai -->
+              <rect x="175" y="6" width="130" height="32" rx="16" fill="#06b6d4" />
+              <text x="240" y="26" text-anchor="middle" font-size="12" font-weight="bold" fill="#040914" font-family="Plus Jakarta Sans">Mulai</text>
+              <line x1="240" y1="38" x2="240" y2="54" stroke="#38bdf8" stroke-width="2" marker-end="url(#flowCyan)" />
+
+              <!-- Input 1: Rotor Normal -->
+              <polygon points="82,58 418,58 398,106 62,106" fill="rgba(6, 182, 212, 0.16)" stroke="#38bdf8" stroke-width="2" />
+              <text x="240" y="79" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#ffffff" font-family="Plus Jakarta Sans">Pengambilan Data Getaran Kondisi Rotor Normal</text>
+              <text x="240" y="95" text-anchor="middle" font-size="10" fill="#7dd3fc" font-family="Inter">(Referensi Acuan pada 5 Variasi Kecepatan Putar)</text>
+              <line x1="240" y1="106" x2="240" y2="122" stroke="#38bdf8" stroke-width="2" marker-end="url(#flowCyan)" />
+
+              <!-- Input 2: Rotor Tidak Seimbang -->
+              <polygon points="82,126 418,126 398,174 62,174" fill="rgba(245, 158, 11, 0.16)" stroke="#fbbf24" stroke-width="2" />
+              <text x="240" y="147" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#fef3c7" font-family="Plus Jakarta Sans">Pengambilan Data Uji Coba Rotor Tidak Seimbang</text>
+              <text x="240" y="163" text-anchor="middle" font-size="10" fill="#fcd34d" font-family="Inter">(Penambahan Massa Uji pada Variasi Kecepatan Putar)</text>
+              <line x1="240" y1="174" x2="240" y2="190" stroke="#38bdf8" stroke-width="2" marker-end="url(#flowCyan)" />
+
+              <!-- Proses 1: FFT -->
+              <rect x="85" y="194" width="310" height="44" rx="8" fill="#091326" stroke="#38bdf8" stroke-width="2" />
+              <text x="240" y="213" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#ffffff" font-family="Plus Jakarta Sans">Transformasi Sinyal ke Domain Frekuensi</text>
+              <text x="240" y="229" text-anchor="middle" font-size="10" fill="#38bdf8" font-family="JetBrains Mono">Metode Fast Fourier Transform (FFT)</text>
+              <line x1="240" y1="238" x2="240" y2="254" stroke="#38bdf8" stroke-width="2" marker-end="url(#flowCyan)" />
+
+              <!-- Proses 2: Analisis -->
+              <rect x="85" y="258" width="310" height="44" rx="8" fill="#091326" stroke="#10b981" stroke-width="2" />
+              <text x="240" y="277" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#ffffff" font-family="Plus Jakarta Sans">Analisis &amp; Perbandingan Spektrum Frekuensi &amp; Amplitudo</text>
+              <text x="240" y="293" text-anchor="middle" font-size="10" fill="#6ee7b7" font-family="Inter">(Kondisi Rotor Normal vs. Rotor Tidak Seimbang)</text>
+              <line x1="240" y1="302" x2="240" y2="318" stroke="#38bdf8" stroke-width="2" marker-end="url(#flowCyan)" />
+
+              <!-- Decision -->
+              <polygon points="240,321 345,345 240,369 135,345" fill="#0f1f3d" stroke="#fbbf24" stroke-width="2" />
+              <text x="240" y="349" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff" font-family="Plus Jakarta Sans">Pengulangan Uji Coba?</text>
+
+              <!-- Loop Ya -->
+              <polyline points="345,345 475,345 475,150 408,150" fill="none" stroke="#f87171" stroke-width="2" marker-end="url(#flowRed)" />
+              <text x="374" y="338" font-size="11" font-weight="bold" fill="#f87171" font-family="JetBrains Mono">Ya</text>
+
+              <!-- Tidak -> Selesai -->
+              <line x1="240" y1="369" x2="240" y2="381" stroke="#38bdf8" stroke-width="2" marker-end="url(#flowCyan)" />
+              <text x="255" y="378" font-size="10.5" font-weight="bold" fill="#34d399" font-family="JetBrains Mono">Tidak</text>
+
+              <!-- Selesai -->
+              <rect x="175" y="383" width="130" height="28" rx="14" fill="#10b981" />
+              <text x="240" y="401" text-anchor="middle" font-size="12" font-weight="bold" fill="#040914" font-family="Plus Jakarta Sans">Selesai</text>
+            </svg>
+          </div>
+        </div>
+      </section>
+
+      <!-- =====================================================================
+           SLIDE 9: RANCANGAN TABEL PENGUJIAN & SIMULASI SPEKTRUM FFT INTERAKTIF
+           ===================================================================== -->
+      <section class="slide-container overflow-y-auto custom-scroll" data-title="Rancangan Tabel Pengujian & Simulasi FFT Interaktif" data-rotor-state="bg-subtle">
+        <!-- Header -->
+        <div class="flex items-center justify-between border-b border-slate-700/60 pb-3 z-10">
+          <div class="flex items-center gap-3">
+            <span data-morph-id="session-pill" class="px-3 py-1 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 font-mono text-xs font-bold">
+              BAB 6.4 • ANALISA &amp; SIMULASI
+            </span>
+            <h2 data-morph-id="main-heading" class="text-xl sm:text-3xl font-extrabold text-white">
+              Rancangan Tabel Pengujian &amp; Simulasi Spektrum FFT
+            </h2>
+          </div>
+          <span data-morph-id="top-tag" class="hidden sm:inline-block font-mono text-xs text-emerald-400">
+            INTERACTIVE FFT SPECTRUM LAB
+          </span>
+        </div>
+
+        <!-- Konten 2 Kolom: Kiri Tabel 5, Kanan Widget Simulasi FFT Interaktif -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 my-auto py-2 items-stretch z-10">
+          
+          <!-- Kolom Kiri: Tabel 5 Rancangan Evaluasi -->
+          <div class="lg:col-span-6 glass-card rounded-2xl p-4 flex flex-col justify-between stagger-item" style="--stagger-idx: 1;">
+            <div>
+              <div class="flex items-center justify-between mb-2.5">
+                <span class="font-mono text-xs font-bold text-amber-300">Tabel 5. Matriks Perbandingan Spektrum (5 Variasi RPM)</span>
+              </div>
+
+              <div class="overflow-x-auto rounded-xl border border-slate-700/80">
+                <table class="w-full text-center border-collapse text-[11px] sm:text-xs font-mono">
+                  <thead>
+                    <tr class="bg-slate-900 text-cyan-300 border-b border-slate-700">
+                      <th rowspan="2" class="py-2 px-2 border-r border-slate-800">No</th>
+                      <th rowspan="2" class="py-2 px-2 border-r border-slate-800">Kecepatan<br>(RPM)</th>
+                      <th rowspan="2" class="py-2 px-2 border-r border-slate-800">Teoritis<br>1×fr (Hz)</th>
+                      <th colspan="2" class="py-1.5 px-2 border-r border-slate-800 text-sky-300 bg-sky-950/50">Rotor Normal</th>
+                      <th colspan="2" class="py-1.5 px-2 border-r border-slate-800 text-amber-300 bg-amber-950/40">Tidak Seimbang</th>
+                      <th rowspan="2" class="py-2 px-2 text-emerald-300 bg-emerald-950/40">Selisih<br>Δ (g)</th>
+                    </tr>
+                    <tr class="bg-slate-900/80 text-slate-400 text-[10px] border-b border-slate-700">
+                      <th class="py-1 px-1.5 border-r border-slate-800">f (Hz)</th>
+                      <th class="py-1 px-1.5 border-r border-slate-800">Amp X,Y</th>
+                      <th class="py-1 px-1.5 border-r border-slate-800">f (Hz)</th>
+                      <th class="py-1 px-1.5 border-r border-slate-800">Amp X,Y</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-800 text-slate-300">
+                    <tr class="hover:bg-slate-800/40">
+                      <td class="py-2 px-2 font-bold text-white">1</td>
+                      <td class="py-2 px-2">RPM₁</td>
+                      <td class="py-2 px-2 text-cyan-300">n₁/60</td>
+                      <td class="py-2 px-2 text-slate-500">—</td>
+                      <td class="py-2 px-2 text-slate-500">—</td>
+                      <td class="py-2 px-2 text-slate-500">—</td>
+                      <td class="py-2 px-2 text-slate-500">—</td>
+                      <td class="py-2 px-2 font-bold text-emerald-400">ΔA₁</td>
+                    </tr>
+                    <tr class="hover:bg-slate-800/40">
+                      <td class="py-2 px-2 font-bold text-white">2</td>
+                      <td class="py-2 px-2">RPM₂</td>
+                      <td class="py-2 px-2 text-cyan-300">n₂/60</td>
+                      <td class="py-2 px-2 text-slate-500">—</td>
+                      <td class="py-2 px-2 text-slate-500">—</td>
+                      <td class="py-2 px-2 text-slate-500">—</td>
+                      <td class="py-2 px-2 text-slate-500">—</td>
+                      <td class="py-2 px-2 font-bold text-emerald-400">ΔA₂</td>
+                    </tr>
+                    <tr class="hover:bg-slate-800/40">
+                      <td class="py-2 px-2 font-bold text-white">3</td>
+                      <td class="py-2 px-2">RPM₃</td>
+                      <td class="py-2 px-2 text-cyan-300">n₃/60</td>
+                      <td class="py-2 px-2 text-slate-500">—</td>
+                      <td class="py-2 px-2 text-slate-500">—</td>
+                      <td class="py-2 px-2 text-slate-500">—</td>
+                      <td class="py-2 px-2 text-slate-500">—</td>
+                      <td class="py-2 px-2 font-bold text-emerald-400">ΔA₃</td>
+                    </tr>
+                    <tr class="hover:bg-slate-800/40">
+                      <td class="py-2 px-2 font-bold text-white">4</td>
+                      <td class="py-2 px-2">RPM₄</td>
+                      <td class="py-2 px-2 text-cyan-300">n₄/60</td>
+                      <td class="py-2 px-2 text-slate-500">—</td>
+                      <td class="py-2 px-2 text-slate-500">—</td>
+                      <td class="py-2 px-2 text-slate-500">—</td>
+                      <td class="py-2 px-2 text-slate-500">—</td>
+                      <td class="py-2 px-2 font-bold text-emerald-400">ΔA₄</td>
+                    </tr>
+                    <tr class="hover:bg-slate-800/40">
+                      <td class="py-2 px-2 font-bold text-white">5</td>
+                      <td class="py-2 px-2">RPM₅</td>
+                      <td class="py-2 px-2 text-cyan-300">n₅/60</td>
+                      <td class="py-2 px-2 text-slate-500">—</td>
+                      <td class="py-2 px-2 text-slate-500">—</td>
+                      <td class="py-2 px-2 text-slate-500">—</td>
+                      <td class="py-2 px-2 text-slate-500">—</td>
+                      <td class="py-2 px-2 font-bold text-emerald-400">ΔA₅</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="mt-3 bg-slate-950/80 rounded-xl p-3 border border-slate-800 text-xs text-slate-300">
+              <strong class="text-emerald-400">Alur Rekapitulasi:</strong> Tabel 3 (Baseline Normal) &amp; Tabel 4 (Rotor Uji) digabungkan ke <strong>Tabel 5</strong> untuk mengevaluasi tren kenaikan $\Delta A$ terhadap variasi kecepatan putar VFD.
+            </div>
+          </div>
+
+          <!-- Kolom Kanan: Widget Simulasi FFT Interaktif (Smooth Morph Gelombang & Spektrum) -->
+          <div class="lg:col-span-6 glass-card-bright rounded-2xl p-4 flex flex-col justify-between stagger-item" style="--stagger-idx: 2;">
+            <!-- Kontrol Simulasi -->
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div class="flex items-center gap-1.5 bg-slate-950/90 p-1 rounded-xl border border-slate-800">
+                <button type="button" onclick="setSimRpm(1200)" id="sim-rpm-1200" class="sim-rpm-btn px-2.5 py-1 rounded-lg font-mono text-xs font-bold bg-cyan-500 text-slate-950 transition">1200 RPM</button>
+                <button type="button" onclick="setSimRpm(1500)" id="sim-rpm-1500" class="sim-rpm-btn px-2.5 py-1 rounded-lg font-mono text-xs font-semibold text-slate-400 hover:text-white transition">1500 RPM</button>
+                <button type="button" onclick="setSimRpm(1800)" id="sim-rpm-1800" class="sim-rpm-btn px-2.5 py-1 rounded-lg font-mono text-xs font-semibold text-slate-400 hover:text-white transition">1800 RPM</button>
+              </div>
+
+              <!-- Toggle Kondisi Rotor -->
+              <div class="flex items-center gap-1.5 bg-slate-950/90 p-1 rounded-xl border border-slate-800">
+                <button type="button" onclick="setSimMode('compare')" id="sim-mode-compare" class="sim-mode-btn px-2.5 py-1 rounded-lg font-mono text-xs font-bold bg-amber-500 text-slate-950 transition">Komparasi</button>
+                <button type="button" onclick="setSimMode('normal')" id="sim-mode-normal" class="sim-mode-btn px-2.5 py-1 rounded-lg font-mono text-xs font-semibold text-slate-400 hover:text-white transition">Normal</button>
+                <button type="button" onclick="setSimMode('unbalance')" id="sim-mode-unbalance" class="sim-mode-btn px-2.5 py-1 rounded-lg font-mono text-xs font-semibold text-slate-400 hover:text-white transition">Unbalance</button>
+              </div>
+            </div>
+
+            <!-- Grafik 1: Domain Waktu -->
+            <div class="bg-slate-950/90 rounded-xl p-2.5 border border-slate-800 mb-2">
+              <div class="flex justify-between items-center font-mono text-[11px] mb-1">
+                <span class="text-slate-400">DOMAIN WAKTU x[n] (Akselerasi g)</span>
+                <span id="sim-readout-time" class="text-cyan-300 font-bold">1200 RPM | fr = 20.0 Hz</span>
+              </div>
+              <svg viewBox="0 0 480 76" class="w-full h-[72px]">
+                <line x1="0" y1="38" x2="480" y2="38" stroke="#1e293b" stroke-width="1" stroke-dasharray="3 3" />
+                <path id="sim-path-time-norm" d="" fill="none" stroke="#06b6d4" stroke-width="2" />
+                <path id="sim-path-time-unb" d="" fill="none" stroke="#f59e0b" stroke-width="2.2" />
+              </svg>
+            </div>
+
+            <!-- Grafik 2: Domain Frekuensi FFT -->
+            <div class="bg-slate-950/95 rounded-xl p-2.5 border border-cyan-500/25">
+              <div class="flex justify-between items-center font-mono text-[11px] mb-1">
+                <span class="text-emerald-400">SPEKTRUM FFT |X[k]| (0 – 60 Hz)</span>
+                <span id="sim-readout-fft" class="text-amber-300 font-bold">Δ Amp @ 20.0 Hz: +0.42 g</span>
+              </div>
+              <svg viewBox="0 0 480 128" class="w-full h-[122px]">
+                <line x1="32" y1="104" x2="465" y2="104" stroke="#475569" stroke-width="1.5" />
+                <line x1="32" y1="12" x2="32" y2="104" stroke="#475569" stroke-width="1.5" />
+                
+                <text x="32" y="120" fill="#94a3b8" font-size="9" font-family="JetBrains Mono">0Hz</text>
+                <text x="176" y="120" fill="#94a3b8" font-size="9" font-family="JetBrains Mono" text-anchor="middle">20Hz</text>
+                <text x="212" y="120" fill="#94a3b8" font-size="9" font-family="JetBrains Mono" text-anchor="middle">25Hz</text>
+                <text x="248" y="120" fill="#94a3b8" font-size="9" font-family="JetBrains Mono" text-anchor="middle">30Hz</text>
+                <text x="392" y="120" fill="#94a3b8" font-size="9" font-family="JetBrains Mono" text-anchor="middle">50Hz</text>
+
+                <path id="sim-path-fft-norm" d="" fill="rgba(6, 182, 212, 0.24)" stroke="#06b6d4" stroke-width="2" />
+                <path id="sim-path-fft-unb" d="" fill="rgba(245, 158, 11, 0.26)" stroke="#f59e0b" stroke-width="2.5" />
+
+                <line id="sim-peak-line" x1="176" y1="26" x2="176" y2="104" stroke="#ef4444" stroke-width="1.5" stroke-dasharray="3 2" />
+                <circle id="sim-peak-dot" cx="176" cy="26" r="4.5" fill="#f59e0b" stroke="#ffffff" stroke-width="1.5" />
+                <text id="sim-peak-label" x="184" y="28" fill="#fbbf24" font-size="10" font-weight="bold" font-family="JetBrains Mono">1×fr = 20.0 Hz</text>
+              </svg>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =====================================================================
+           SLIDE 10: PENUTUP & SESI TANYA JAWAB
+           ===================================================================== -->
+      <section class="slide-container" data-title="Penutup & Sesi Tanya Jawab" data-rotor-state="closing-hero">
+        <!-- Header -->
+        <div class="flex items-center justify-between border-b border-slate-700/60 pb-3 z-10">
+          <span data-morph-id="session-pill" class="px-3 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 font-mono text-xs font-bold">
+            PENUTUP • SEMINAR PROPOSAL
+          </span>
+          <span data-morph-id="top-tag" class="font-mono text-xs text-slate-400">
+            TEKNIK ELEKTRO • UNIVERSITAS HANG TUAH SURABAYA
+          </span>
+        </div>
+
+        <!-- Konten Utama -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 my-auto items-center z-10">
+          <div class="lg:col-span-7 space-y-5">
+            <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 font-mono text-xs font-semibold">
+              <i class="fa-solid fa-circle-check"></i> KESIAPAN PELAKSANAAN PENELITIAN
+            </div>
+
+            <h2 data-morph-id="main-heading" class="text-3xl sm:text-5xl font-extrabold tracking-tight text-white">
+              Terima Kasih
+            </h2>
+
+            <p class="text-sm sm:text-lg text-slate-300 leading-relaxed">
+              Sistem pemantauan berbasis sensor akselerometer <strong class="text-cyan-300">ADXL345</strong>, mikrokontroler <strong class="text-emerald-300">ESP32</strong>, dan analisis spektrum <strong class="text-amber-300">Fast Fourier Transform (FFT)</strong> siap diimplementasikan untuk deteksi dini ketidakseimbangan rotor dan pemeliharaan prediktif motor induksi.
+            </p>
+
+            <!-- 3 Pilar Ringkas -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 stagger-item" style="--stagger-idx: 1;">
+              <div class="glass-card rounded-xl p-3.5 border-t-2 border-cyan-400">
+                <span class="font-mono text-[11px] font-bold text-cyan-300">01 • AKUISISI</span>
+                <p class="text-xs sm:text-sm font-bold text-white mt-0.5">ADXL345 &amp; ESP32</p>
+                <p class="text-[11px] text-slate-400 mt-1">Getaran radial X &amp; Y dekat bantalan motor.</p>
+              </div>
+              <div class="glass-card rounded-xl p-3.5 border-t-2 border-amber-400">
+                <span class="font-mono text-[11px] font-bold text-amber-300">02 • SPEKTRUM</span>
+                <p class="text-xs sm:text-sm font-bold text-white mt-0.5">Ekstraksi FFT 1× RPM</p>
+                <p class="text-[11px] text-slate-400 mt-1">Identifikasi lonjakan puncak fundamental.</p>
+              </div>
+              <div class="glass-card rounded-xl p-3.5 border-t-2 border-emerald-400">
+                <span class="font-mono text-[11px] font-bold text-emerald-300">03 • VALIDASI</span>
+                <p class="text-xs sm:text-sm font-bold text-white mt-0.5">5 Variasi RPM VFD</p>
+                <p class="text-[11px] text-slate-400 mt-1">Komparasi Δ amplitudo normal vs uji.</p>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3 pt-2">
+              <span class="inline-flex items-center gap-2.5 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 font-extrabold text-sm shadow-lg shadow-cyan-500/20">
+                <i class="fa-solid fa-comments"></i> Sesi Diskusi &amp; Tanya Jawab
+              </span>
+
+              <button type="button" onclick="goToSlide(10)" class="px-4 py-2.5 rounded-xl glass-card hover:border-amber-400/60 text-amber-300 font-mono text-xs font-semibold flex items-center gap-2 transition">
+                <i class="fa-solid fa-layer-group"></i>
+                <span>Backup Slide (Pustaka &amp; Nyquist)</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="hidden lg:flex lg:col-span-5 h-72 items-center justify-center relative">
+            <div class="absolute bottom-0 px-4 py-1.5 rounded-full glass-card text-[11px] font-mono text-emerald-300">
+              <i class="fa-solid fa-check-circle mr-1.5"></i>Rotor Balanced Reference State
+            </div>
+          </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-700/60 text-xs text-slate-400 z-10">
+          <div data-morph-id="presenter-card" class="flex items-center gap-2">
+            <strong class="text-white">Muhammad Nabil Al Dzaki</strong>
+            <span class="font-mono text-amber-400">• NIM: 20240230011</span>
+          </div>
+          <span class="font-mono">Surabaya, 2025</span>
+        </div>
+      </section>
+
+      <!-- =====================================================================
+           SLIDE 11 (BACKUP SLIDE): DAFTAR PUSTAKA & PEMASANGAN SENSOR
+           ===================================================================== -->
+      <section class="slide-container overflow-y-auto custom-scroll" data-title="Backup Slide: Pustaka & Pemasangan Sensor" data-rotor-state="bg-subtle">
+        <!-- Header -->
+        <div class="flex items-center justify-between border-b border-slate-700/60 pb-3 z-10">
+          <div class="flex items-center gap-3">
+            <span data-morph-id="session-pill" class="px-3 py-1 rounded-lg bg-amber-500 text-slate-950 font-mono text-xs font-extrabold">
+              BACKUP SLIDE • LAMPIRAN Q&amp;A
+            </span>
+            <h2 data-morph-id="main-heading" class="text-xl sm:text-2xl font-extrabold text-white">
+              Daftar Pustaka &amp; Catatan Teknis Pemasangan Sensor
+            </h2>
+          </div>
+          <button type="button" onclick="goToSlide(9)" class="px-3 py-1 rounded-lg glass-card text-xs font-mono text-cyan-300 hover:border-cyan-400 transition">
+            <i class="fa-solid fa-arrow-left mr-1"></i>Kembali ke Penutup
+          </button>
+        </div>
+
+        <!-- Konten 2 Kolom -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 my-auto py-2 items-start z-10">
+          <!-- Kolom Kiri: 10 Referensi Utama -->
+          <div class="lg:col-span-7 glass-card rounded-2xl p-4 sm:p-5 stagger-item" style="--stagger-idx: 1;">
+            <h3 class="text-xs sm:text-sm font-bold text-cyan-300 font-mono mb-2.5 pb-2 border-b border-slate-700/70">
+              <i class="fa-solid fa-book mr-1.5"></i>Daftar Pustaka Proposal (10 Rujukan Utama)
+            </h3>
+            <ol class="list-decimal list-inside text-[11px] sm:text-xs text-slate-300 space-y-1.5 leading-relaxed">
+              <li><strong class="text-white">Askari, H., et al. (2025).</strong> <em>Novel Investigation of Influence of Torsional Load on Unbalance Fault Indicators for Induction Motors.</em></li>
+              <li><strong class="text-white">Calderon-Uribe, J., et al. (2023).</strong> <em>Unbalance Detection in Induction Motors through Vibration Signals Using Texture Features.</em></li>
+              <li><strong class="text-white">Cao, Y., et al. (2024).</strong> <em>Vibration Characteristics and Unbalance Fault Diagnosis of Rotating Machinery Systems.</em></li>
+              <li><strong class="text-white">Ewert, P., et al. (2022).</strong> <em>Comparison of the Effectiveness of Selected Vibration Signal Analysis Methods in the Rotor Unbalance Detection of PMSM Drive System.</em></li>
+              <li><strong class="text-white">Ewert, P., et al. (2024).</strong> <em>Application of the STFT for Detection of the Rotor Unbalance of a Servo-Drive System with an Elastic Interconnection.</em></li>
+              <li><strong class="text-white">Goroshko, A., et al. (2024).</strong> <em>Induction Motor Vibrations Caused by Mechanical and Magnetic Rotor Eccentricity.</em></li>
+              <li><strong class="text-white">Liu, X., et al. (2024).</strong> <em>Weak Signal Extraction of Micro-Motor Rotor Unbalance Based on All-Phase Fast Fourier Transform.</em></li>
+              <li><strong class="text-white">Wang, Z., et al. (2024).</strong> <em>Vibration Signal Analysis and Fault Feature Identification of Rotor Unbalance Systems.</em></li>
+              <li><strong class="text-white">Wisal, M., &amp; Oh, K. Y. (2023).</strong> <em>A New Deep Learning Framework for Imbalance Detection of a Rotating Shaft.</em></li>
+              <li><strong class="text-white">Zhang, Y., et al. (2023).</strong> <em>Rotor Unbalance Fault Identification and Frequency Characteristic Analysis Based on Vibration Signals.</em></li>
+            </ol>
+          </div>
+
+          <!-- Kolom Kanan: Detail Pemasangan Sensor Radial & Nyquist -->
+          <div class="lg:col-span-5 space-y-3 stagger-item" style="--stagger-idx: 2;">
+            <div class="glass-card-bright rounded-2xl p-4">
+              <h4 class="text-xs font-mono font-bold text-amber-300 uppercase mb-2">
+                <i class="fa-solid fa-compass mr-1.5"></i>Orientasi Pemasangan Radial ADXL345
+              </h4>
+              <p class="text-xs text-slate-300 leading-relaxed mb-2.5">
+                Sensor ditempatkan pada <strong>rumah bantalan (<em>bearing housing</em>)</strong> dengan orientasi sumbu <strong class="text-cyan-300">X (Horizontal Radial)</strong> dan <strong class="text-emerald-300">Y (Vertikal Radial)</strong> tegak lurus terhadap sumbu poros rotor.
+              </p>
+              <div class="bg-slate-950/80 rounded-xl p-2.5 border border-slate-800 font-mono text-[11px] text-cyan-200">
+                Alasan Fisika: Gaya sentrifugal unbalance $F = m_e r \omega^2$ bekerja dominan pada bidang radial ($X\text{–}Y$).
+              </div>
+            </div>
+
+            <div class="glass-card rounded-2xl p-4 border-l-4 border-emerald-400">
+              <h4 class="text-xs font-mono font-bold text-emerald-300 uppercase mb-1.5">
+                <i class="fa-solid fa-wave-square mr-1.5"></i>Teorema Sampling Nyquist &amp; Resolusi FFT
+              </h4>
+              <ul class="text-xs text-slate-300 space-y-1.5 leading-relaxed">
+                <li>• <strong class="text-white">Frekuensi Dasar:</strong> Pada $1500\text{ RPM}$, $1\times f_r = 25\text{ Hz}$.</li>
+                <li>• <strong class="text-white">Syarat Nyquist ($f_s &gt; 2 f_{\max}$):</strong> Dengan $f_s \ge 400\text{–}800\text{ Hz}$ pada ESP32 + ADXL345, spektrum hingga $200\text{–}400\text{ Hz}$ bebas <em>aliasing</em>.</li>
+                <li>• <strong class="text-white">Resolusi Bin ($\Delta f = f_s / N$):</strong> Menggunakan $N = 1024$ sampel menghasilkan resolusi tajam $\Delta f \approx 0.39\text{–}0.78\text{ Hz}$.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PROGRESS BAR MORPH DI BAGIAN BAWAH KANVAS -->
+      <div class="absolute bottom-0 left-0 w-full h-1.5 bg-slate-900 z-30">
+        <div id="progress-bar" class="h-full bg-gradient-to-r from-cyan-400 via-emerald-400 to-amber-400 transition-all duration-700 ease-out" style="width: 9.09%;"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- =========================================================================
+       CONTROL BAR NAVIGASI PRESENTASI
+       ========================================================================= -->
+  <footer class="w-full bg-lab-950/95 border-t border-slate-800 px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2 text-white z-40">
+    <!-- Kiri: Grid Overview & Judul Slide -->
+    <div class="flex items-center gap-2.5">
+      <button type="button" onclick="toggleOverview()" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs sm:text-sm font-medium flex items-center gap-2 transition" title="Daftar Semua Slide (G)">
+        <i class="fa-solid fa-table-cells-large text-cyan-400"></i>
+        <span class="hidden sm:inline">Daftar Slide</span>
+      </button>
+      <span id="current-slide-title" class="text-xs sm:text-sm text-slate-300 truncate max-w-[140px] sm:max-w-xs md:max-w-md font-medium">
+        1. Halaman Judul &amp; Identitas
+      </span>
+    </div>
+
+    <!-- Tengah: Kontrol Next / Counter / Prev -->
+    <div class="flex items-center gap-2">
+      <button type="button" id="btn-prev" onclick="prevSlide()" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 disabled:opacity-35 disabled:pointer-events-none text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+        <i class="fa-solid fa-chevron-left"></i>
+        <span class="hidden md:inline">Sebelumnya</span>
+      </button>
+
+      <div class="px-3.5 py-1.5 rounded-xl bg-slate-900 border border-cyan-500/30 font-mono text-xs sm:text-sm font-bold text-cyan-300">
+        <span id="slide-counter">1 / 11</span>
+      </div>
+
+      <button type="button" id="btn-next" onclick="nextSlide()" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 disabled:opacity-35 disabled:pointer-events-none text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition shadow-lg shadow-cyan-500/20">
+        <span class="hidden md:inline">Berikutnya</span>
+        <i class="fa-solid fa-chevron-right"></i>
+      </button>
+    </div>
+
+    <!-- Kanan: Toggle Kecepatan Morph & Fullscreen -->
+    <div class="flex items-center gap-2">
+      <button type="button" id="btn-morph-speed" onclick="toggleMorphSpeed()" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-amber-300 font-mono text-xs font-semibold flex items-center gap-1.5 transition" title="Ubah Kecepatan Animasi Morph">
+        <i class="fa-solid fa-wand-magic-sparkles"></i>
+        <span id="morph-speed-label">Morph: 0.8s</span>
+      </button>
+
+      <button type="button" onclick="toggleFullscreen()" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs sm:text-sm font-medium flex items-center gap-2 transition" title="Layar Penuh (F)">
+        <i id="fullscreen-icon" class="fa-solid fa-expand text-cyan-300"></i>
+        <span class="hidden sm:inline">Layar Penuh</span>
+      </button>
+    </div>
+  </footer>
+
+  <!-- =========================================================================
+       MODAL GRID OVERVIEW SLIDE
+       ========================================================================= -->
+  <div id="overview-modal" class="fixed inset-0 bg-lab-950/95 backdrop-blur-lg z-50 hidden flex-col p-6 sm:p-10 overflow-y-auto">
+    <div class="max-w-6xl w-full mx-auto flex items-center justify-between border-b border-slate-800 pb-4 mb-6">
+      <div>
+        <h3 class="text-xl sm:text-2xl font-bold text-white">Navigasi Cepat Slide Seminar Proposal</h3>
+        <p class="text-xs sm:text-sm text-slate-400">Klik kartu untuk berpindah slide dengan transisi Morph (Tekan <kbd class="px-1.5 py-0.5 bg-slate-800 rounded text-cyan-300">Esc</kbd> untuk menutup)</p>
+      </div>
+      <button type="button" onclick="toggleOverview()" class="w-10 h-10 rounded-xl bg-slate-800 hover:bg-red-500/80 text-white flex items-center justify-center transition">
+        <i class="fa-solid fa-xmark text-lg"></i>
+      </button>
+    </div>
+
+    <div id="overview-grid" class="max-w-6xl w-full mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+  </div>
+
+  <!-- =========================================================================
+       JAVASCRIPT: FLIP MORPH ENGINE, ROTOR STAGE CONTROLLER & FFT SIMULATOR
+       ========================================================================= -->
+  <script>
+    let currentSlide = 0;
+    let isMorphing = false;
+    let morphDurationMs = 800; // Default 0.8s (bisa diubah ke 1.6s Slow-Mo Demo)
+
+    const slides = Array.from(document.querySelectorAll('.slide-container'));
+    const totalSlides = slides.length;
+    const morphOverlay = document.getElementById('morph-overlay-layer');
+    const rotorStage = document.getElementById('persistent-rotor-stage');
+    const rotorUnbalanceIndicator = document.getElementById('rotor-unbalance-indicator');
+
+    const slideCounterEl = document.getElementById('slide-counter');
+    const slideTitleEl = document.getElementById('current-slide-title');
+    const progressBarEl = document.getElementById('progress-bar');
+    const btnPrev = document.getElementById('btn-prev');
+    const btnNext = document.getElementById('btn-next');
+    const overviewModal = document.getElementById('overview-modal');
+    const overviewGrid = document.getElementById('overview-grid');
+
+    // =========================================================================
+    // 1. KONTROL PANGGUNG VISUAL ROTOR PERSISTEN (BER-MORPH ANTAR-SLIDE)
+    // =========================================================================
+    function updatePersistentRotorState(stateName) {
+      const isDesktop = window.innerWidth >= 1024;
+      rotorStage.style.transitionDuration = `${morphDurationMs}ms`;
+
+      switch (stateName) {
+        case 'hero':
+          // Slide 1: Besar di sisi kanan
+          rotorStage.style.opacity = isDesktop ? '0.96' : '0.18';
+          rotorStage.style.transform = isDesktop
+            ? 'translate(26%, -52%) scale(1.05) rotate(0deg)'
+            : 'translate(-50%, -50%) scale(0.95) rotate(0deg)';
+          rotorStage.style.filter = 'drop-shadow(0 0 28px rgba(6, 182, 212, 0.28))';
+          rotorUnbalanceIndicator.setAttribute('opacity', '0.28');
+          break;
+
+        case 'left-unbalance':
+          // Slide 2: Menjadi watermark sudut halus agar tidak menutupi SVG Ilustrasi Eksentrisitas
+          rotorStage.style.opacity = '0.08';
+          rotorStage.style.transform = 'translate(35%, 20%) scale(1.1) rotate(24deg)';
+          rotorStage.style.filter = 'none';
+          rotorUnbalanceIndicator.setAttribute('opacity', '0.35');
+          break;
+
+        case 'left-sim':
+          // Slide 8: Menjadi watermark sudut halus agar tidak menutupi SVG Konstruksi Piringan Uji
+          rotorStage.style.opacity = '0.08';
+          rotorStage.style.transform = 'translate(35%, 20%) scale(1.1) rotate(48deg)';
+          rotorStage.style.filter = 'none';
+          rotorUnbalanceIndicator.setAttribute('opacity', '0.35');
+          break;
+
+        case 'left-sim':
+          // Slide 8: Bergeser ke kartu simulasi massa uji di kiri
+          rotorStage.style.opacity = isDesktop ? '0.95' : '0.12';
+          rotorStage.style.transform = isDesktop
+            ? 'translate(-112%, -54%) scale(0.46) rotate(48deg)'
+            : 'translate(-50%, -50%) scale(0.7) rotate(48deg)';
+          rotorStage.style.filter = 'drop-shadow(0 0 20px rgba(245, 158, 11, 0.35))';
+          rotorUnbalanceIndicator.setAttribute('opacity', '0.95');
+          break;
+
+        case 'closing-hero':
+          // Slide 10: Kembali ke posisi hero kanan dengan kondisi seimbang & stabil
+          rotorStage.style.opacity = isDesktop ? '0.96' : '0.18';
+          rotorStage.style.transform = isDesktop
+            ? 'translate(26%, -52%) scale(1.0) rotate(0deg)'
+            : 'translate(-50%, -50%) scale(0.9) rotate(0deg)';
+          rotorStage.style.filter = 'drop-shadow(0 0 28px rgba(16, 185, 129, 0.32))';
+          rotorUnbalanceIndicator.setAttribute('opacity', '0.08');
+          break;
+
+        case 'bg-subtle':
+        default:
+          // Slide konten padat: Ber-morph menjadi watermark teknik halus di sudut kanan bawah
+          rotorStage.style.opacity = '0.09';
+          rotorStage.style.transform = 'translate(35%, 20%) scale(1.15) rotate(-15deg)';
+          rotorStage.style.filter = 'none';
+          rotorUnbalanceIndicator.setAttribute('opacity', '0.2');
+          break;
+      }
+    }
+
+    // =========================================================================
+    // 2. ENGINE TRANSISI MORPH SEJATI (FLIP: FIRST, LAST, INVERT, PLAY)
+    // =========================================================================
+    function transitionToSlide(targetIndex) {
+      if (targetIndex === currentSlide || targetIndex < 0 || targetIndex >= totalSlides || isMorphing) {
+        return;
+      }
+
+      isMorphing = true;
+      const fromSlide = slides[currentSlide];
+      const toSlide = slides[targetIndex];
+
+      // FIRST: Rekam posisi & dimensi semua elemen [data-morph-id] pada slide asal
+      const firstRects = new Map();
+      fromSlide.querySelectorAll('[data-morph-id]').forEach(el => {
+        const id = el.getAttribute('data-morph-id');
+        const rect = el.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          firstRects.set(id, { el, rect });
+        }
+      });
+
+      // Tukar visibilitas slide untuk mengukur posisi LAST
+      fromSlide.classList.remove('active');
+      toSlide.classList.add('active');
+      toSlide.scrollTop = 0;
+
+      // Update Panggung Rotor Persisten secara paralel
+      const nextRotorState = toSlide.getAttribute('data-rotor-state') || 'bg-subtle';
+      updatePersistentRotorState(nextRotorState);
+
+      // LAST & INVERT: Buat klon melayang untuk setiap pasangan elemen yang cocok
+      const ghosts = [];
+      const hiddenTargets = [];
+
+      toSlide.querySelectorAll('[data-morph-id]').forEach(targetEl => {
+        const id = targetEl.getAttribute('data-morph-id');
+        if (!firstRects.has(id)) return;
+
+        const firstData = firstRects.get(id);
+        const lastRect = targetEl.getBoundingClientRect();
+        if (lastRect.width === 0 || lastRect.height === 0) return;
+
+        // Hitung delta posisi dan skala (INVERT)
+        const dx = firstData.rect.left - lastRect.left;
+        const dy = firstData.rect.top - lastRect.top;
+        const sw = firstData.rect.width / lastRect.width;
+        const sh = firstData.rect.height / lastRect.height;
+
+        // Kloning targetEl pada dimensi akhir, lalu invert ke posisi awal
+        const ghost = targetEl.cloneNode(true);
+        ghost.classList.add('morph-ghost');
+        ghost.style.left = `${lastRect.left}px`;
+        ghost.style.top = `${lastRect.top}px`;
+        ghost.style.width = `${lastRect.width}px`;
+        ghost.style.height = `${lastRect.height}px`;
+        ghost.style.transform = `translate(${dx}px, ${dy}px) scale(${sw}, ${sh})`;
+        ghost.style.transition = 'none';
+
+        morphOverlay.appendChild(ghost);
+        targetEl.style.visibility = 'hidden';
+
+        ghosts.push(ghost);
+        hiddenTargets.push(targetEl);
+      });
+
+      // Paksa browser menghitung layout awal sebelum memulai animasi PLAY
+      morphOverlay.getBoundingClientRect();
+
+      // PLAY: Jalankan animasi ke posisi identitas (0, 0, scale 1)
+      requestAnimationFrame(() => {
+        ghosts.forEach(ghost => {
+          ghost.style.transition = `transform ${morphDurationMs}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${morphDurationMs}ms ease`;
+          ghost.style.transform = 'translate(0px, 0px) scale(1, 1)';
+        });
+      });
+
+      // Update UI kontrol segera
+      currentSlide = targetIndex;
+      updateControlBar();
+
+      // Bersihkan klon setelah durasi morph selesai
+      setTimeout(() => {
+        hiddenTargets.forEach(el => {
+          el.style.visibility = '';
+        });
+        morphOverlay.innerHTML = '';
+        isMorphing = false;
+      }, morphDurationMs + 30);
+    }
+
+    function updateControlBar() {
+      const title = slides[currentSlide].getAttribute('data-title') || '';
+      slideCounterEl.textContent = `${currentSlide + 1} / ${totalSlides}`;
+      slideTitleEl.textContent = `${currentSlide + 1}. ${title}`;
+      progressBarEl.style.width = `${((currentSlide + 1) / totalSlides) * 100}%`;
+
+      btnPrev.disabled = currentSlide === 0;
+      btnNext.disabled = currentSlide === totalSlides - 1;
+    }
+
+    function nextSlide() {
+      if (currentSlide < totalSlides - 1) {
+        transitionToSlide(currentSlide + 1);
+      }
+    }
+
+    function prevSlide() {
+      if (currentSlide > 0) {
+        transitionToSlide(currentSlide - 1);
+      }
+    }
+
+    function goToSlide(index) {
+      if (index >= 0 && index < totalSlides) {
+        transitionToSlide(index);
+      }
+    }
+
+    // Toggle Kecepatan Morph (Normal 0.8s vs Slow-Mo Demo 1.6s)
+    function toggleMorphSpeed() {
+      const label = document.getElementById('morph-speed-label');
+      if (morphDurationMs === 800) {
+        morphDurationMs = 1600;
+        document.documentElement.style.setProperty('--morph-duration', '1600ms');
+        label.textContent = 'Morph: 1.6s (Slow)';
+      } else {
+        morphDurationMs = 800;
+        document.documentElement.style.setProperty('--morph-duration', '800ms');
+        label.textContent = 'Morph: 0.8s';
+      }
+    }
+
+    // =========================================================================
+    // 3. GRID OVERVIEW & FULLSCREEN
+    // =========================================================================
+    function buildOverviewGrid() {
+      overviewGrid.innerHTML = '';
+      slides.forEach((slide, index) => {
+        const title = slide.getAttribute('data-title') || `Slide ${index + 1}`;
+        const isBackup = index === totalSlides - 1;
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `text-left p-4 rounded-2xl border transition flex flex-col justify-between gap-3 ${
+          index === currentSlide
+            ? 'bg-lab-800 border-cyan-400 ring-2 ring-cyan-400/30'
+            : 'bg-slate-900/80 border-slate-800 hover:border-slate-600'
+        }`;
+        card.onclick = () => {
+          toggleOverview();
+          goToSlide(index);
+        };
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between w-full">
+            <span class="px-2.5 py-0.5 rounded-md font-mono text-xs font-bold ${
+              isBackup ? 'bg-amber-500 text-slate-950' : 'bg-cyan-500/20 text-cyan-300 border border-cyan-400/30'
+            }">
+              ${isBackup ? 'BACKUP' : `SLIDE ${String(index + 1).padStart(2, '0')}`}
+            </span>
+            ${index === currentSlide ? '<span class="text-xs text-emerald-400 font-mono font-bold">● AKTIF</span>' : ''}
+          </div>
+          <p class="text-sm sm:text-base font-bold text-white leading-snug">${title}</p>
+        `;
+        overviewGrid.appendChild(card);
+      });
+    }
+
+    function toggleOverview() {
+      if (overviewModal.classList.contains('hidden')) {
+        buildOverviewGrid();
+        overviewModal.classList.remove('hidden');
+        overviewModal.classList.add('flex');
+      } else {
+        overviewModal.classList.add('hidden');
+        overviewModal.classList.remove('flex');
+      }
+    }
+
+    function toggleFullscreen() {
+      const icon = document.getElementById('fullscreen-icon');
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().then(() => {
+          icon.classList.replace('fa-expand', 'fa-compress');
+        }).catch(() => {});
+      } else {
+        document.exitFullscreen().then(() => {
+          icon.classList.replace('fa-compress', 'fa-expand');
+        }).catch(() => {});
+      }
+    }
+
+    // =========================================================================
+    // 4. SIMULATOR SPEKTRUM FFT INTERAKTIF (SLIDE 9) DENGAN SMOOTH MORPH
+    // =========================================================================
+    let simState = {
+      rpm: 1200,
+      mode: 'compare',
+      animFrame: null,
+      currentPeakUnb: 62,
+      currentPeakNorm: 15,
+      currentFr: 20
+    };
+
+    function setSimRpm(rpm) {
+      simState.rpm = rpm;
+      document.querySelectorAll('.sim-rpm-btn').forEach(btn => {
+        btn.classList.remove('bg-cyan-500', 'text-slate-950', 'font-bold');
+        btn.classList.add('text-slate-400', 'font-semibold');
+      });
+      const activeBtn = document.getElementById(`sim-rpm-${rpm}`);
+      if (activeBtn) {
+        activeBtn.classList.add('bg-cyan-500', 'text-slate-950', 'font-bold');
+        activeBtn.classList.remove('text-slate-400', 'font-semibold');
+      }
+      animateSimTransition();
+    }
+
+    function setSimMode(mode) {
+      simState.mode = mode;
+      document.querySelectorAll('.sim-mode-btn').forEach(btn => {
+        btn.classList.remove('bg-amber-500', 'text-slate-950', 'font-bold');
+        btn.classList.add('text-slate-400', 'font-semibold');
+      });
+      const activeBtn = document.getElementById(`sim-mode-${mode}`);
+      if (activeBtn) {
+        activeBtn.classList.add('bg-amber-500', 'text-slate-950', 'font-bold');
+        activeBtn.classList.remove('text-slate-400', 'font-semibold');
+      }
+      animateSimTransition();
+    }
+
+    function animateSimTransition() {
+      if (simState.animFrame) cancelAnimationFrame(simState.animFrame);
+
+      const targetFr = simState.rpm / 60;
+      const targetPeakUnb = simState.rpm === 1200 ? 58 : (simState.rpm === 1500 ? 74 : 88);
+      const targetPeakNorm = 15;
+      const deltaG = simState.rpm === 1200 ? '+0.42 g' : (simState.rpm === 1500 ? '+0.66 g' : '+0.95 g');
+
+      document.getElementById('sim-readout-time').textContent = `${simState.rpm} RPM | fr = ${targetFr.toFixed(1)} Hz`;
+      document.getElementById('sim-readout-fft').textContent =
+        simState.mode === 'normal'
+          ? `Baseline Normal @ ${targetFr.toFixed(1)} Hz: 0.14 g`
+          : `Δ Amp @ ${targetFr.toFixed(1)} Hz: ${deltaG}`;
+
+      function step() {
+        simState.currentFr += (targetFr - simState.currentFr) * 0.16;
+        simState.currentPeakUnb += (targetPeakUnb - simState.currentPeakUnb) * 0.16;
+        simState.currentPeakNorm += (targetPeakNorm - simState.currentPeakNorm) * 0.16;
+
+        renderSimSvg(simState.currentFr, simState.currentPeakNorm, simState.currentPeakUnb, simState.mode);
+
+        if (
+          Math.abs(targetFr - simState.currentFr) > 0.05 ||
+          Math.abs(targetPeakUnb - simState.currentPeakUnb) > 0.1
+        ) {
+          simState.animFrame = requestAnimationFrame(step);
+        }
+      }
+      simState.animFrame = requestAnimationFrame(step);
+    }
+
+    function renderSimSvg(fr, hNorm, hUnb, mode) {
+      const pathTimeNorm = document.getElementById('sim-path-time-norm');
+      const pathTimeUnb = document.getElementById('sim-path-time-unb');
+      const pathFftNorm = document.getElementById('sim-path-fft-norm');
+      const pathFftUnb = document.getElementById('sim-path-fft-unb');
+
+      // Gelombang Domain Waktu
+      let dTNorm = 'M 0 38 ';
+      let dTUnb = 'M 0 38 ';
+      const cycles = fr / 8;
+      const ampTUnb = (hUnb / 88) * 31;
+
+      for (let x = 0; x <= 480; x += 2) {
+        const theta = (x / 480) * Math.PI * 2 * cycles;
+        const yN = 38 - Math.sin(theta) * 5.5 - Math.sin(theta * 3) * 1.2;
+        const yU = 38 - Math.sin(theta) * ampTUnb - Math.sin(theta * 2) * 2.5;
+        dTNorm += `L ${x} ${yN.toFixed(1)} `;
+        dTUnb += `L ${x} ${yU.toFixed(1)} `;
+      }
+
+      pathTimeNorm.setAttribute('d', dTNorm);
+      pathTimeUnb.setAttribute('d', dTUnb);
+
+      // Spektrum FFT (0..60 Hz dipetakan ke x: 32..464, 7.2px per Hz)
+      const peakX = 32 + fr * 7.2;
+      const harm2X = 32 + fr * 2 * 7.2;
+
+      let dFNorm = 'M 32 104 ';
+      let dFUnb = 'M 32 104 ';
+
+      for (let x = 32; x <= 464; x += 2) {
+        const dist1 = x - peakX;
+        const dist2 = x - harm2X;
+        const g1 = Math.exp(-(dist1 * dist1) / 32);
+        const g2 = Math.exp(-(dist2 * dist2) / 24);
+
+        const yN = 104 - (g1 * hNorm + g2 * 4 + 2.5);
+        const yU = 104 - (g1 * hUnb + g2 * 13 + 3.5);
+
+        dFNorm += `L ${x} ${yN.toFixed(1)} `;
+        dFUnb += `L ${x} ${yU.toFixed(1)} `;
+      }
+      dFNorm += 'L 464 104 Z';
+      dFUnb += 'L 464 104 Z';
+
+      pathFftNorm.setAttribute('d', dFNorm);
+      pathFftUnb.setAttribute('d', dFUnb);
+
+      // Visibilitas berdasarkan mode
+      const showNorm = mode === 'compare' || mode === 'normal';
+      const showUnb = mode === 'compare' || mode === 'unbalance';
+
+      pathTimeNorm.style.opacity = showNorm ? '1' : '0';
+      pathFftNorm.style.opacity = showNorm ? '1' : '0';
+      pathTimeUnb.style.opacity = showUnb ? '1' : '0';
+      pathFftUnb.style.opacity = showUnb ? '1' : '0';
+
+      // Penanda Puncak 1x fr
+      const activeHeight = showUnb ? hUnb : hNorm;
+      const topY = 104 - (activeHeight + 3);
+      const peakLine = document.getElementById('sim-peak-line');
+      const peakDot = document.getElementById('sim-peak-dot');
+      const peakLabel = document.getElementById('sim-peak-label');
+
+      peakLine.setAttribute('x1', peakX);
+      peakLine.setAttribute('x2', peakX);
+      peakLine.setAttribute('y1', topY);
+
+      peakDot.setAttribute('cx', peakX);
+      peakDot.setAttribute('cy', topY);
+      peakDot.setAttribute('fill', showUnb ? '#f59e0b' : '#06b6d4');
+
+      peakLabel.setAttribute('x', peakX + 8);
+      peakLabel.setAttribute('y', Math.max(22, topY + 4));
+      peakLabel.setAttribute('fill', showUnb ? '#fbbf24' : '#38bdf8');
+      peakLabel.textContent = `1×fr = ${fr.toFixed(1)} Hz`;
+    }
+
+    // =========================================================================
+    // 5. EVENT LISTENERS KEYBOARD, TOUCH & RESIZE
+    // =========================================================================
+    document.addEventListener('keydown', (e) => {
+      if (!overviewModal.classList.contains('hidden')) {
+        if (e.key === 'Escape' || e.key.toLowerCase() === 'g') toggleOverview();
+        return;
+      }
+
+      if (e.key === 'ArrowRight' || e.key === ' ') {
+        e.preventDefault();
+        nextSlide();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        prevSlide();
+      } else if (e.key.toLowerCase() === 'g') {
+        toggleOverview();
+      } else if (e.key.toLowerCase() === 'f') {
+        toggleFullscreen();
+      }
+    });
+
+    let touchStartX = 0;
+    const stage = document.getElementById('presentation-stage');
+    stage.addEventListener('touchstart', (e) => {
+      touchStartX = e.changedTouches[0].screenX;
+    }, { passive: true });
+
+    stage.addEventListener('touchend', (e) => {
+      const diff = touchStartX - e.changedTouches[0].screenX;
+      if (Math.abs(diff) > 55) {
+        if (diff > 0) nextSlide();
+        else prevSlide();
+      }
+    }, { passive: true });
+
+    window.addEventListener('resize', () => {
+      const state = slides[currentSlide].getAttribute('data-rotor-state') || 'hero';
+      updatePersistentRotorState(state);
+    });
+
+    // Inisialisasi Awal
+    window.addEventListener('DOMContentLoaded', () => {
+      updateControlBar();
+      updatePersistentRotorState('hero');
+      renderSimSvg(20, 15, 58, 'compare');
+
+      if (typeof renderMathInElement === 'function') {
+        renderMathInElement(document.body, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '$', right: '$', display: false }
+          ],
+          throwOnError: false
+        });
+      }
+    });
+  </script>
+</body>
+</html>
